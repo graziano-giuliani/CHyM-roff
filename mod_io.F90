@@ -59,8 +59,8 @@ module mod_io
       integer :: iretval
       integer :: lun
 
-      namelist /iniparam/ convfac, thrriv, efficiency, nfarm, ifarm, &
-              irloss, irmonfac
+      namelist /iniparam/ convfac, efficiency, nfarm, ifarm, &
+              irloss, irmonfac, mouthsep
       namelist /inputparam/ isread, inirun, yday, dstep, step, &
                             tdninp, tdnini, tdnstk
       namelist /outparam/ iorstfreq, tdnsim
@@ -103,7 +103,7 @@ module mod_io
       jahr1 = sdate/1000000
       jahr2 = (sdate-jahr1*1000000)/10000
       jahr3 = (sdate-(jahr1*1000000+jahr2*10000))/100
-      jahr4 = sdate-jahr1*1000000+jahr2*10000+jahr3*100
+      jahr4 = sdate-(jahr1*1000000+jahr2*10000+jahr3*100)
 
       time = sdate
       if (  trim(calendar) == "gregorian" &
@@ -131,13 +131,8 @@ module mod_io
       use netcdf
       implicit none
       integer :: ncid, dimid, varid
-      integer :: i , j, idir
-#ifdef RUNOFF
-#ifdef NILE
-      integer :: ii, jj
-#endif
-      integer :: ilnd
-#endif
+      integer :: i , j, idir, ii, jj, nout
+      logical :: has_msk, has_dis
 
 !
 !-----------------------------------------------------------------------
@@ -190,6 +185,14 @@ module mod_io
       if (.not. allocated(corner_lon)) allocate(corner_lon(4,nlc,nbc))
       if (.not. allocated(corner_lat)) allocate(corner_lat(4,nlc,nbc))
       if (.not. allocated(manning)) allocate(manning(lntypes))
+      if (.not. allocated(chym_mask)) allocate(chym_mask(nlc,nbc))
+      if (.not. allocated(omdis)) allocate(omdis(nlc,nbc))
+      if (.not. allocated(colx)) allocate(colx(nlc,nbc))
+      if (.not. allocated(coly)) allocate(coly(nlc,nbc))
+      if (.not. allocated(seaq)) allocate(seaq(nlc,nbc))
+      if (.not. allocated(dis_sea)) allocate(dis_sea(nlc,nbc))
+      seaq = 0.0
+      dis_sea = 0.0
 
       port = 0
       wkm1 = 0
@@ -234,6 +237,29 @@ module mod_io
         call nio_check(nf90_inq_varid(ncid, 'dra', varid),16)
         call nio_check(nf90_get_var(ncid, varid, chym_drai(:,:)),17)
 
+        ! Integration mask: without it every ocean cell counts as sea
+        has_msk = ( nf90_inq_varid(ncid, 'msk', varid) == nf90_noerr )
+        if ( has_msk ) then
+          call nio_check(nf90_get_var(ncid, varid, chym_mask(:,:)),17)
+        else
+          print *, 'No msk in static file: all ocean cells are sea.'
+          where ( luse == ocean )
+            chym_mask = 1
+          elsewhere
+            chym_mask = 2
+          end where
+        end if
+        ! Mean discharge ranks the outlets (as omdis in CHyM_cpl); without
+        ! it the drainage area is used.
+        has_dis = ( nf90_inq_varid(ncid, 'dis', varid) == nf90_noerr )
+        if ( has_dis ) then
+          call nio_check(nf90_get_var(ncid, varid, omdis(:,:)),17)
+          where ( omdis > 1.0e10 .or. omdis < 0.0 ) omdis = 0.0
+        else
+          print *, 'No dis in static file: outlets ranked by drainage area.'
+          omdis = chym_drai
+        end if
+
         call nio_check(nf90_close(ncid),18)
 
         print *, 'Done!'
@@ -255,34 +281,51 @@ module mod_io
       call mpi_bcast(luse,nbc*nlc,MPI_INT, 0,mycomm,mpierr)
       call mpi_bcast(chym_area,nbc*nlc,MPI_REAL, 0,mycomm,mpierr)
       call mpi_bcast(chym_drai,nbc*nlc,MPI_REAL, 0,mycomm,mpierr)
+      call mpi_bcast(chym_mask,nbc*nlc,MPI_INT, 0,mycomm,mpierr)
+      call mpi_bcast(omdis,nbc*nlc,MPI_REAL, 0,mycomm,mpierr)
       call mpi_barrier(mycomm,mpierr)
 
-#ifdef RUNOFF
+      ! River mouths, as in CHyM_cpl: every land cell draining into the
+      ! coupled sea (chym_mask == 1), whatever its drainage area. chym_lsm
+      ! holds, on the sea cell, the largest mean discharge draining into it.
+      ! Computed identically on every rank (all arrays are global here).
       chym_lsm = 0.0
       do j = 2 , nbc-1
         do i = 2, nlc-1
           idir = fmap(i,j)
-          if ( idir >= 1 .and. idir <= 8 ) then
-            ilnd = luse(i+ir(idir),j+jr(idir))
-            if ( chym_drai(i,j) > thrriv .and. ilnd == ocean ) then
-              chym_lsm(i,j) = 1.0
+          if ( luse(i,j) /= ocean .and. idir >= 1 .and. idir <= 8 ) then
+            ii = i+ir(idir)
+            jj = j+jr(idir)
+            if ( luse(ii,jj) == ocean .and. chym_mask(ii,jj) == 1 ) then
+              chym_lsm(ii,jj) = max(chym_lsm(ii,jj),omdis(i,j),1.0)
             end if
           end if
+        end do
+      end do
 #ifdef NILE
+      do j = 2 , nbc-1
+        do i = 2, nlc-1
           if ( is_inbox(lat_damietta,lon_damietta, &
                 corner_lat(:,i,j),corner_lon(:,i,j)) ) then
             call find_nearest_land(i,j,ii,jj)
-            chym_lsm(ii,jj) = 1.0
+            call find_nearest_ocean(ii,jj,idam_sea,jdam_sea)
+            if ( chym_lsm(idam_sea,jdam_sea) < 0.5 ) &
+              chym_lsm(idam_sea,jdam_sea) = 200.0
           end if
           if ( is_inbox(lat_rosetta,lon_rosetta, &
                 corner_lat(:,i,j),corner_lon(:,i,j)) ) then
             call find_nearest_land(i,j,ii,jj)
-            chym_lsm(ii,jj) = 1.0
+            call find_nearest_ocean(ii,jj,iros_sea,jros_sea)
+            if ( chym_lsm(iros_sea,jros_sea) < 0.5 ) &
+              chym_lsm(iros_sea,jros_sea) = 200.0
           end if
-#endif
         end do
       end do
 #endif
+      call aggregate_mouths(nout)
+      if ( myid == 0 ) then
+        print *, 'Number of river outlets to the sea : ', nout
+      end if
 
       do j = 2 , nbc-1
         do i = 2, nlc-1
@@ -326,11 +369,9 @@ module mod_io
 !-----------------------------------------------------------------------
 !
     if (.not. allocated(chymout%dimid)) allocate(chymout%dimid(3))
-#ifdef RUNOFF
-    if (.not. allocated(chymout%varid)) allocate(chymout%varid(5))
-#else
-    if (.not. allocated(chymout%varid)) allocate(chymout%varid(4))
-#endif
+    ! 1 lon, 2 lat, 3 time, 4 dis, 5 runoff (RUNOFF only), 6 dis_sea,
+    ! 7 outlet
+    if (.not. allocated(chymout%varid)) allocate(chymout%varid(7))
 !
     call nio_check(nf90_create(trim(outname), nf90_netcdf4,    &
                                 chymout%ncid))
@@ -444,6 +485,28 @@ module mod_io
       call nio_check(nf90_put_att(chymout%ncid, chymout%varid(5),       &
                      'coordinates', "lat lon"))
 #endif
+      call nio_check(nf90_def_var(chymout%ncid, 'dis_sea', nf90_float,  &
+                     chymout%dimid, chymout%varid(6)),117)
+      call nio_check(nf90_def_var_deflate(chymout%ncid,chymout%varid(6),&
+           1,1,1),118)
+      call nio_check(nf90_def_var_chunking(chymout%ncid,                &
+           chymout%varid(6),0, chunksizes),119)
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(6),       &
+                     'long_name', 'Mean river discharge into the sea '//&
+                     'at the outlets over the output interval'),120)
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(6),       &
+                     'units', 'm3 s-1'),120)
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(6),       &
+                     'coordinates', "lat lon"))
+      call nio_check(nf90_def_var(chymout%ncid, 'outlet', nf90_float,   &
+                     chymout%dimid(1:2), chymout%varid(7)),117)
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(7),       &
+                     'long_name', 'River outlet weight (sum of the '//  &
+                     'mean discharge of the aggregated mouths)'),120)
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(7),       &
+                     'coordinates', "lat lon"))
+      call nio_check(nf90_put_att(chymout%ncid, chymout%varid(7),       &
+                     'mouth_separation_km', mouthsep))
 !
 !-----------------------------------------------------------------------
 !     Exit define mode
@@ -457,6 +520,7 @@ module mod_io
 !
       call nio_check(nf90_put_var(chymout%ncid, chymout%varid(1), chym_lon),125)
       call nio_check(nf90_put_var(chymout%ncid, chymout%varid(2), chym_lat),126)
+      call nio_check(nf90_put_var(chymout%ncid, chymout%varid(7), chym_lsm),126)
 !
 !-----------------------------------------------------------------------
 !     Sync file
@@ -1132,6 +1196,109 @@ module mod_io
     icount(3) = 1
     call nio_check(nf90_put_var(ncid,vname_id,ival,istart,icount))
   end subroutine write_dynvar_integer4
+
+  ! Merge river mouths closer than mouthsep (km) into outlets (collectors).
+  ! The largest mouths become collectors first; prescribed outlets (Nile,
+  ! Dardanelles, Kerch) always do. Every other mouth sends its water to the
+  ! nearest collector, which is less than mouthsep away by construction.
+  ! The ocean coupler sees only the collectors, all at least mouthsep apart,
+  ! so RegESM's isolated-point river detection keeps every one of them.
+  subroutine aggregate_mouths(nout)
+    implicit none
+    integer, intent(out) :: nout
+    integer :: nm, n, k, l, i, j, nbest
+    integer, allocatable :: mi(:), mj(:), ord(:), col(:), tgt(:)
+    real, allocatable :: w(:), key(:)
+    logical, allocatable :: forced(:), done(:)
+    real :: d, dbest
+
+    nm = count(chym_lsm > 0.0)
+    colx = 0
+    coly = 0
+    nout = 0
+    if ( nm == 0 ) return
+    allocate(mi(nm), mj(nm), w(nm), key(nm), forced(nm), done(nm))
+    allocate(ord(nm), col(nm), tgt(nm))
+    n = 0
+    do j = 1, nbc
+      do i = 1, nlc
+        if ( chym_lsm(i,j) > 0.0 ) then
+          n = n + 1
+          mi(n) = i
+          mj(n) = j
+          w(n) = chym_lsm(i,j)
+          forced(n) = is_prescribed(i,j)
+        end if
+      end do
+    end do
+    ! Processing order: prescribed outlets, then decreasing weight
+    key = w
+    where ( forced ) key = huge(1.0)
+    done = .false.
+    do k = 1, nm
+      n = maxloc(key, dim=1, mask=.not. done)
+      ord(k) = n
+      done(n) = .true.
+    end do
+    ! Greedy selection of the collectors
+    nout = 0
+    do k = 1, nm
+      n = ord(k)
+      if ( .not. forced(n) ) then
+        dbest = huge(1.0)
+        do l = 1, nout
+          d = geodistance(chym_lat(mi(n),mj(n)),chym_lon(mi(n),mj(n)), &
+                chym_lat(mi(col(l)),mj(col(l))),chym_lon(mi(col(l)),mj(col(l))))
+          dbest = min(dbest, d)
+          if ( dbest <= mouthsep*1000.0 ) exit
+        end do
+        if ( dbest <= mouthsep*1000.0 ) cycle
+      end if
+      nout = nout + 1
+      col(nout) = n
+    end do
+    ! Assign every mouth to its nearest collector
+    do n = 1, nm
+      dbest = huge(1.0)
+      nbest = 1
+      do l = 1, nout
+        d = geodistance(chym_lat(mi(n),mj(n)),chym_lon(mi(n),mj(n)), &
+              chym_lat(mi(col(l)),mj(col(l))),chym_lon(mi(col(l)),mj(col(l))))
+        if ( d < dbest ) then
+          dbest = d
+          nbest = l
+        end if
+      end do
+      tgt(n) = col(nbest)
+    end do
+    ! Mouths that are collectors map onto themselves (also the forced ones)
+    do l = 1, nout
+      tgt(col(l)) = col(l)
+    end do
+    ! New outlet map: weight of a collector = sum of its members' weights
+    chym_lsm = 0.0
+    do n = 1, nm
+      colx(mi(n),mj(n)) = mi(tgt(n))
+      coly(mi(n),mj(n)) = mj(tgt(n))
+      chym_lsm(mi(tgt(n)),mj(tgt(n))) = chym_lsm(mi(tgt(n)),mj(tgt(n))) + w(n)
+    end do
+    if ( myid == 0 ) then
+      write(6,'(1x,a,i6,a,i6,a,f6.1,a)') 'CHYM - ', nm, &
+        ' river mouth cells aggregated into ', nout, &
+        ' outlets (minimum separation ', mouthsep, ' km)'
+    end if
+    deallocate(mi, mj, w, key, forced, done, ord, col, tgt)
+  end subroutine aggregate_mouths
+
+  logical function is_prescribed(i,j)
+    implicit none
+    integer, intent(in) :: i, j
+    is_prescribed = .false.
+#ifdef NILE
+    if ( i == idam_sea .and. j == jdam_sea ) is_prescribed = .true.
+    if ( i == iros_sea .and. j == jros_sea ) is_prescribed = .true.
+#endif
+  end function is_prescribed
 
   real function geodistance(latt1,lonn1,latt2,lonn2)
     implicit none

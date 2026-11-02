@@ -32,7 +32,9 @@ module mod_param
   real , dimension(12) :: irmonfac = &
     [ 0.00, 0.00, 0.00, 0.02, 0.10, 0.15, 0.20, 0.15, 0.02, 0.00, 0.00, 0.00 ]
 
-  real :: thrriv = 5400.0
+  ! Minimum distance (km) between river outlets: river mouths closer than
+  ! this are aggregated into the largest outlet nearby (as in CHyM_cpl).
+  real :: mouthsep = 25.0
   real :: deltat
 
   ! area of the chym grid cells
@@ -85,6 +87,21 @@ module mod_param
 
   real, allocatable :: chym_runoff(:,:)
 
+  ! Integration mask from the static file (1: coupled sea, 2: catchment land,
+  ! 0: elsewhere) and mean discharge used to rank the outlets
+  integer, allocatable :: chym_mask(:,:)
+  real, allocatable :: omdis(:,:)
+  ! For each sea cell receiving water: the outlet cell it is aggregated into
+  integer, allocatable :: colx(:,:), coly(:,:)
+  ! Volume (m3) leaving each land mouth cell into the coupled sea during the
+  ! current input step (local, on the MPI subdomain), its global gather and
+  ! the mean discharge (m3/s) at the outlets
+  real, allocatable :: seaq_sub(:,:)
+  real, allocatable :: seaq(:,:), seaq1d_n(:), seaqsub1d_n(:)
+  real, allocatable :: dis_sea(:,:)
+  ! Water budget of the routing over the current input step (m3)
+  real(8) :: qin, qsea, qout, qsink, qirr, qmin
+
   integer , dimension(3) :: chunksizes
 
 #ifdef NILE
@@ -99,6 +116,9 @@ module mod_param
   real , parameter :: lon_damietta = 31.83
   real , parameter :: lat_rosetta = 31.46
   real , parameter :: lon_rosetta = 30.36
+  ! Sea cells receiving the prescribed Nile discharge (global indices)
+  integer :: idam_sea = -1, jdam_sea = -1
+  integer :: iros_sea = -1, jros_sea = -1
 #endif
 
 !

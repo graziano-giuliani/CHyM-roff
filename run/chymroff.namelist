@@ -3,7 +3,7 @@
                           ! ERA5 output is m/h (averaged over day) so:
                           ! mm/h = mm/s * 3600s/h -> 1/3600
                           ! CORDEX output is mm/s so convfac is 1.0
- thrriv = 5400.0,         ! used only if compiled with -DRUNOFF
+ mouthsep = 25.0,        ! km: river mouths closer than this are merged
  efficiency = 0.9999,     ! maximum efficiency in transfer
  nfarm = 1,               ! How many class for irrigation
  ifarm = 76,              ! Their codes
@@ -22,7 +22,7 @@
  dstep = 24,   ! Input runoff data timestep in hours
  step  = 300,  ! Model steps per each input timestep
  tdninp = 'input/runoff', ! Input file directory and prefix
- tdnini = 'january_mean.nc',
+ tdnini = 'restart.nc',
  tdnstk = 'chym_stk.nc',
 /
 

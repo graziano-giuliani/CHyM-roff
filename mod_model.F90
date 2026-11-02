@@ -8,6 +8,9 @@ module mod_model
   private
 
   public :: chymmodel
+#ifdef NILE
+  public :: mval
+#endif
 
   contains
 
@@ -15,12 +18,13 @@ module mod_model
       implicit none
       real, intent(in) :: chym_runoff(:,:)
       integer, intent(in) :: imon, iday
-      real :: tmp, rirf
+      real :: rirf
       logical :: first
       data first /.true./
       save first
 
       integer :: i,j,ii,jj,idir
+      logical :: owned
       integer,save :: i1,i2,j1,j2
       real :: rainload,dm
 
@@ -35,30 +39,6 @@ module mod_model
          if (ma%has_bdybottom) i1 = ide1gb
          if (ma%has_bdyleft) j1 = jde1gb
          if (ma%has_bdyright) j2 = jde2gb
-#ifdef NILE
-         idamietta = -1
-         jdamietta = -1
-         irosetta = -1
-         jrosetta = -1
-         do i = i1, i2
-           do j = j1, j2
-             if ( is_inbox(lat_damietta,lon_damietta, &
-                    corner_lat(:,j,i),corner_lon(:,j,i)) ) then
-               call find_nearest_land(j,i,jj,ii)
-               idamietta = ii
-               jdamietta = jj
-               print *, 'Damietta is at ',jj,ii
-             end if
-             if ( is_inbox(lat_rosetta,lon_rosetta, &
-                    corner_lat(:,j,i),corner_lon(:,j,i)) ) then
-               call find_nearest_land(j,i,jj,ii)
-               irosetta = ii
-               jrosetta = jj
-               print *, 'Rosetta is at ',jj,ii
-             end if
-           end do
-         end do
-#endif
       endif
       call exchange_bdy(h2o_sub(jde1gb:jde2gb,ide1gb:ide2gb),2,jde1,     &
          jde2,ide1,ide2,jde1gb,jde2gb,ide1gb,ide2gb)
@@ -66,17 +46,38 @@ module mod_model
          jde2,ide1,ide2,jde1gb,jde2gb,ide1gb,ide2gb)
       call exchange_bdy(port_sub(jde1gb:jde2gb,ide1gb:ide2gb),2,jde1,    &
          jde2,ide1,ide2,jde1gb,jde2gb,ide1gb,ide2gb)
+      ! Note: j is the longitude index, i the latitude index. Budget sums
+      ! are taken only on the cells this rank owns (the loops also cover
+      ! part of the halo).
       do i = i1, i2
         do j = j1, j2
           idir = fmap(j,i)
           if (luse(j,i) /= ocean .and. idir >= 1 .and. idir <= 8) then
+            owned = ( j >= jde1 .and. j <= jde2 .and. &
+                      i >= ide1 .and. i <= ide2 )
             dm = efficiency*port_sub(j,i)*deltat
             if ( dm > efficiency * h2o_sub(j,i) ) then
               dm = efficiency * h2o_sub(j,i)
             end if
             wkm1_sub(j,i) = wkm1_sub(j,i) - dm
-            wkm1_sub(j+ir(idir),i+jr(idir))=                            &
-                 wkm1_sub(j+ir(idir),i+jr(idir)) + dm
+            jj = j+ir(idir)
+            ii = i+jr(idir)
+            if ( luse(jj,ii) == ocean ) then
+              if ( chym_mask(jj,ii) == 1 ) then
+                ! Into the coupled sea: kept on the mouth (land) cell, so
+                ! that it stays on this rank, mapped to the outlet later
+                seaq_sub(j,i) = seaq_sub(j,i) + dm
+                if ( owned ) qsea = qsea + dm
+              else
+                ! Out of the catchments
+                if ( owned ) qout = qout + dm
+              end if
+            else if ( fmap(jj,ii) < 1 .or. fmap(jj,ii) > 8 ) then
+              ! Endorheic sink (fdm = 9) or broken loop (fdm = 0)
+              if ( owned ) qsink = qsink + dm
+            else
+              wkm1_sub(jj,ii) = wkm1_sub(jj,ii) + dm
+            end if
           end if
         end do
       end do
@@ -88,13 +89,20 @@ module mod_model
           if (luse(j,i) /= ocean .and. idir >= 1 .and. idir <= 8) then
              ! m3 of water recharge in the  grid cell
              rainload = chym_area(j,i)*1.0e+06*(chym_runoff(j,i))*deltat
+             owned = ( j >= jde1 .and. j <= jde2 .and. &
+                       i >= ide1 .and. i <= ide2 )
              h2o_sub(j,i) = h2o_sub(j,i) + wkm1_sub(j,i) + rainload
-             h2o_sub(j,i) = max(h2o_sub(j,i),0.0)
+             if ( owned ) qin = qin + rainload
+             if ( h2o_sub(j,i) < 0.0 ) then
+               if ( owned ) qmin = qmin - h2o_sub(j,i)
+               h2o_sub(j,i) = 0.0
+             end if
              if ( farm(j,i) ) then
                rirf = irmonfac(imon)/deltat
                ! Some water is not transmitted for irrigation
                bwet_sub(j,i) = (1.-rirf) * h2o_sub(j,i) / chym_dx(j,i)
                ! Evaporative loss of the water for irrigation
+               if ( owned ) qirr = qirr + irloss*rirf*h2o_sub(j,i)
                h2o_sub(j,i) = (1.-irloss*rirf) * h2o_sub(j,i)
              else
                bwet_sub(j,i) = h2o_sub(j,i) / chym_dx(j,i)
@@ -103,15 +111,9 @@ module mod_model
           end if
         end do
       end do
-#ifdef NILE
-      tmp = 0.5 * mval(nile_fresh_flux,imon,iday)
-      if ( idamietta > 0 .and. jdamietta > 0 ) then
-        port_sub(jdamietta,idamietta) = tmp
-      end if
-      if ( irosetta > 0 .and. jrosetta > 0 ) then
-        port_sub(jrosetta,irosetta) = tmp
-      end if
-#endif
+      ! The prescribed Nile discharge is applied at the sea outlets after
+      ! the routing (see chym_run), not by overwriting port at land cells:
+      ! that outflow was limited by the (small) local storage.
     end subroutine chymmodel
 
 #ifdef NILE

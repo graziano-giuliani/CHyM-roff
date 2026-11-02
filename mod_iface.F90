@@ -68,10 +68,13 @@ module mod_iface
       allocate (h2o_sub(jde1gb:jde2gb,ide1gb:ide2gb))
       if (allocated(bwet_sub)) deallocate(bwet_sub)
       allocate (bwet_sub(jde1gb:jde2gb,ide1gb:ide2gb))
+      if (allocated(seaq_sub)) deallocate(seaq_sub)
+      allocate (seaq_sub(jde1gb:jde2gb,ide1gb:ide2gb))
       port_sub = 0.
       wkm1_sub = 0.
       h2o_sub = 0.
       bwet_sub = 0.
+      seaq_sub = 0.
       allocate(cartesian_np(nproc), cartesian_dis(nproc))
       allocate(cartesian_npoint(nproc), cartesian_displ(nproc))
       if (myid == 0) then
@@ -130,6 +133,10 @@ module mod_iface
       allocate(h2osub1d_n(iyp*jxp))
       allocate(bwetsub1d_n(iyp*jxp))
       allocate(wkm1sub1d_n(iyp*jxp))
+      allocate(seaqsub1d_n(iyp*jxp))
+      allocate(seaq1d_n(jx*iy))
+      seaqsub1d_n = 0.
+      seaq1d_n = 0.
       allocate(port1d_n(jx*iy))
       allocate(h2o1d_n(jx*iy))
       allocate(bwet1d_n(jx*iy))
@@ -228,13 +235,13 @@ module mod_iface
 !
       integer :: t,i,j
       integer :: iv,k
-#ifdef RUNOFF
       integer :: ii, jj, idir
-#endif
+      real(8) :: qloc(6), qtot(6), store0, store1, dtin
       character(len=80) :: string, now
 
       hourstep = 0
       chym_runoff = 0.0
+      if (myid == 0) store0 = routed_storage( )
 
       do while (time <= edate)
 
@@ -273,6 +280,13 @@ module mod_iface
         call dataorafromday (hour,day,month,year,now)
 
         deltat = (3600.0*dstep)/real(step)
+        seaq_sub = 0.0
+        qin = 0.0d0
+        qsea = 0.0d0
+        qout = 0.0d0
+        qsink = 0.0d0
+        qirr = 0.0d0
+        qmin = 0.0d0
         do i = 1, step
           wkm1_sub=0.0
           call chymmodel(chym_runoff,month,day)
@@ -282,10 +296,17 @@ module mod_iface
           do j=jde1,jde2
             portsub1d_n(iv)=port_sub(j,i)
             h2osub1d_n(iv)=h2o_sub(j,i)
+            seaqsub1d_n(iv)=seaq_sub(j,i)
             iv = iv+1
           end do
         end do
+        qloc = [ qin, qsea, qout, qsink, qirr, qmin ]
+        call mpi_reduce(qloc, qtot, 6, MPI_DOUBLE_PRECISION, MPI_SUM, &
+                        0, mycomm, mpierr)
         iv = cartesian_np(myid+1)
+        call mpi_gatherv(seaqsub1d_n,iv,MPI_REAL,seaq1d_n,  &
+                cartesian_np, cartesian_dis,                &
+                MPI_REAL,0,cartesian_communicator, mpierr)
         call mpi_gatherv(portsub1d_n,iv,MPI_REAL,port1d_n,  &
                 cartesian_np, cartesian_dis,                &
                 MPI_REAL,0,cartesian_communicator, mpierr)
@@ -299,10 +320,46 @@ module mod_iface
               do j=jde1p(k),jde2p(k)
                 port(j,i) = port1d_n(iv)
                 h2o(j,i) = h2o1d_n(iv)
+                seaq(j,i) = seaq1d_n(iv)
                 iv = iv + 1
               end do
             end do
           end do
+          ! Mean discharge into the sea at the outlets over this input step
+          ! (m3/s), mouths aggregated as in CHyM_cpl
+          dtin = 3600.0d0*dstep
+          dis_sea = 0.0
+          do j = 2, nbc-1
+            do i = 2, nlc-1
+              if ( seaq(i,j) > 0.0 ) then
+                idir = fmap(i,j)
+                ii = i+ir(idir)
+                jj = j+jr(idir)
+                dis_sea(colx(ii,jj),coly(ii,jj)) = &
+                  dis_sea(colx(ii,jj),coly(ii,jj)) + real(seaq(i,j)/dtin)
+              end if
+            end do
+          end do
+#ifdef NILE
+          write(6,'(1x,a,f16.2)') &
+            'CHYM - Routed water replaced at Nile outlets:', &
+            dis_sea(idam_sea,jdam_sea) + dis_sea(iros_sea,jros_sea)
+          dis_sea(idam_sea,jdam_sea) = 0.5*mval(nile_fresh_flux,month,day)
+          dis_sea(iros_sea,jros_sea) = 0.5*mval(nile_fresh_flux,month,day)
+#endif
+          ! Water budget of the routing over the input step, in m3/s.
+          ! residual = in + created - (sea + out + sinks + irrigation) - dS/dt
+          store1 = routed_storage( )
+          write(6,'(1x,a)') 'CHYM - Budget (m3/s):   runoff_in    to_sea'// &
+            '   out_catch     sinks  irrigat.   created     dS/dt  residual'
+          write(6,'(1x,a,8f10.1)') 'CHYM - Budget        : ', &
+            qtot(1)/dtin, qtot(2)/dtin, qtot(3)/dtin, qtot(4)/dtin, &
+            qtot(5)/dtin, qtot(6)/dtin, (store1-store0)/dtin, &
+            (qtot(1)+qtot(6)-qtot(2)-qtot(3)-qtot(4)-qtot(5) - &
+             (store1-store0))/dtin
+          write(6,'(1x,a,f12.1,a,f12.1)') 'CHYM - Discharge to sea (m3/s):', &
+            sum(real(dis_sea,8)), '   of which routed:', qtot(2)/dtin
+          store0 = store1
         end if
 !
 !-----------------------------------------------------------------------
@@ -323,21 +380,12 @@ module mod_iface
           call add_timestep(chymout%ncid,chymout%varid(3),iostep)
           call write_dynvar(chymout%ncid,chymout%varid(4),port_out, &
                             iostep)
+          call write_dynvar(chymout%ncid,chymout%varid(6),dis_sea, &
+                            iostep)
 #ifdef RUNOFF
-          roff_out = port_out/(chym_area*1.0e6)
-          do j=2,nbc-1
-            do i=2,nlc-1
-              if ( chym_lsm(i,j) > 0.0 ) then
-                idir = fmap(i,j)
-                if ( idir == 0 ) then
-                  call find_nearest_ocean(i,j,ii,jj)
-                  roff_out(ii,jj) = roff_out(i,j)
-                else
-                  roff_out(i+ir(idir),j+jr(idir)) = roff_out(i,j)
-                end if
-              end if
-            end do
-          end do
+          ! Discharge at each outlet spread over its sea cell (m/s):
+          ! conservative, area-weighted remapping keeps the total
+          roff_out = dis_sea/(chym_area*1.0e6)
           call write_dynvar(chymout%ncid,chymout%varid(5),roff_out, &
                             iostep)
 #endif
@@ -354,6 +402,21 @@ module mod_iface
       end do ! edate reached
 
     end subroutine chym_run
+
+    ! Water stored in the routed cells (root rank, global arrays)
+    real(8) function routed_storage( ) result(st)
+      implicit none
+      integer :: i, j, idir
+      st = 0.0d0
+      do j = 1, nbc
+        do i = 1, nlc
+          idir = fmap(i,j)
+          if ( luse(i,j) /= ocean .and. idir >= 1 .and. idir <= 8 ) then
+            st = st + real(h2o(i,j),8)
+          end if
+        end do
+      end do
+    end function routed_storage
 
     subroutine chym_close
         implicit none
