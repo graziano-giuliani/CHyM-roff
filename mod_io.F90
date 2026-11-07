@@ -113,7 +113,9 @@ module mod_io
        .or. trim(calendar) == "proleptic_gregorian") then
 
         ical = 0
-      else if (trim(calendar) == "no_leap" .or. trim(calendar) == "365_day") then
+      else if (trim(calendar) == "no_leap" .or. &
+               trim(calendar) == "noleap" .or. &
+               trim(calendar) == "365_day") then
         ical = 1
       else if (trim(calendar) == "360_day") then
         ical = 2

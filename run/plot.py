@@ -13,14 +13,9 @@ color2 = 'blue'
 color3 = 'salmon'
 color4 = 'aqua'
 
-obspath = '/leonardo_work/ICT26_ESP/OBS/RIVERS/RivDIS1.1'
-#datapath = '/leonardo_work/ICT26_ESP/COUPLED/coupled/loop2/CORDEX-CMIP6'
+#datapath = '/leonardo_work/ICT25_ESP/COUPLED/coupled/loop2/CORDEX-CMIP6'
 #cordexpath = 'DD/MED-12/ICTP/ERA5/evaluation/r1i1p1f1/RegCM-ES1-1/v1-r1/day'
-#flist = os.path.join(datapath,cordexpath,varname,'*nc')
 #varname = 'rivo'
-
-#obspath = '/home/netapp-clima/users/ggiulian/CHyM/CHyM-roff/run/RIVERS'
-flist = 'output/med_19????????.nc'
 varname = 'dis'
 
 riverlist = ( { 'name' : 'Danube',
@@ -55,16 +50,16 @@ riverlist = ( { 'name' : 'Danube',
                 'jloc' : 243},
             )
 
-stations = pd.read_csv(os.path.join(obspath,'comp','STATION.DAT'),
-        sep='|', skiprows=1)
-rivdis = pd.read_csv(os.path.join(obspath,'data','RIVDIS.DAT'),
-        sep='|', skiprows=1)
+stations = pd.read_csv('comp/STATION.DAT', sep='|', skiprows=1)
+rivdis = pd.read_csv('data/RIVDIS.DAT', sep='|', skiprows=1)
 rivdis['YEAR'] = pd.to_numeric(rivdis['YEAR'],
         downcast='integer', errors='coerce')
 rivdis['MONTH'] = pd.to_numeric(rivdis['MONTH'],
         downcast='integer', errors='coerce')
 rivdis['DISCHRG'] = pd.to_numeric(rivdis['DISCHRG'],
         downcast='float', errors='coerce')
+#flist = os.path.join(datapath,cordexpath,varname,'*nc')
+flist = '../output/med_19????????.nc'
 rivofile = xr.open_mfdataset(flist, decode_coords=all,
         concat_dim="time", combine='nested')
 
@@ -84,10 +79,10 @@ for river, ax in zip(riverlist, axs.reshape(-1)):
     data1 = measure['DISCHRG'].mean( ).values
     sigma1 = measure['DISCHRG'].std( ).values
 
-    rivo = rivofile.isel(lon=river['iloc'], lat=river['jloc'])
-    data2 = rivo[varname].groupby('time.month').mean( ).values
-    sigma2 = rivo[varname].resample(
-            time='MS').mean( ).groupby('time.month').std( ).values
+    rivo = rivofile.isel(lon=river['iloc'],
+                         lat=river['jloc']).groupby('time.month')
+    data2 = rivo.mean( )[varname].values
+    sigma2 = rivo.std( )[varname].values
     months = np.linspace(1,12,12)
 
     ax.plot(months, data1, label='RivDIS v1.1 ('+
@@ -99,9 +94,9 @@ for river, ax in zip(riverlist, axs.reshape(-1)):
     ax.fill_between(months, data2-sigma2, data2+sigma2,
                     facecolor=color4,alpha=0.5)
     ax.legend( )
-    ax.set_xticks(months,['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                          'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-                  rotation=45)
+    plt.xticks(months,['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+               rotation=45)
     ax.set_title(river['name']+' at '+mouth.STATION.values[0])
     ax.set_ylabel('Discharge [m3 s-1]')
 
