@@ -72,7 +72,7 @@ MIN_AREA = 5000.0
 
 # Optional manual choice of the model cell (lon index, lat index), keyed by
 # GRDC number, for stations where the automatic match is wrong.
-CELL_OVERRIDE = {}
+CELL_OVERRIDE = {'SVILENGRAD' : 'MERIC KOEP' }
 
 # Basin totals from 'dis_sea'. Black Sea + Azov outlets are those east of
 # 27.3E and north of 40.95N except Marmara; everything else is Mediterranean
@@ -131,8 +131,10 @@ def read_grdc_netcdf(path):
             days = np.asarray(tv[:], dtype=np.int64).astype("timedelta64[D]")
             idx = pd.DatetimeIndex((base + days).astype("datetime64[ns]"))
         else:
-            t = num2date(tv[:], units, getattr(tv, "calendar", "standard"),
-                         only_use_cftime_datetimes=False)
+            cal = getattr(tv, "calendar", "standard")
+            if cal == 'no_leap':
+                 cal = 'noleap'
+            t = num2date(tv[:], units, cal, only_use_cftime_datetimes=False)
             idx = pd.to_datetime([str(x)[:10] for x in t])
         q = d["runoff_mean"][:]
         q = np.ma.filled(q.astype(float), np.nan)
@@ -234,8 +236,10 @@ def model_series(files, cells, varname="dis"):
     for f in files:
         with Dataset(f) as d:
             tv = d["time"]
-            t = num2date(tv[:], tv.units, getattr(tv, "calendar", "standard"),
-                         only_use_cftime_datetimes=False)
+            cal = getattr(tv, "calendar", "standard")
+            if cal == 'no_leap':
+                cal = 'noleap'
+            t = num2date(tv[:], tv.units, cal, only_use_cftime_datetimes=False)
             times += [pd.Timestamp(str(x)[:19]) for x in t]
             v = d[varname]
             for (j, i) in cells:
@@ -255,8 +259,10 @@ def sea_totals(files, bs_mask, med_mask):
             if "dis_sea" not in d.variables:
                 return None
             tv = d["time"]
-            t = num2date(tv[:], tv.units, getattr(tv, "calendar", "standard"),
-                         only_use_cftime_datetimes=False)
+            cal = getattr(tv, "calendar", "standard")
+            if cal == 'no_leap':
+                cal = 'noleap'
+            t = num2date(tv[:], tv.units, cal, only_use_cftime_datetimes=False)
             v = d["dis_sea"]
             for k in range(len(t)):
                 x = np.ma.filled(v[k].astype(float), 0.0)

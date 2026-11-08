@@ -14,6 +14,10 @@ module mod_param
   integer :: hour,day,month,year,now
   character(len=256) :: tdnstk,tdninp
   character(len=256) :: tdnini,tdnsim
+  ! Reservoir table (empty: no reservoirs) and initial filling (fraction of
+  ! capacity) of active reservoirs found empty at start
+  character(len=256) :: tdnres = ' '
+  real :: resfill = 0.5
   character(len=32) :: calendar
   character(len=256) :: filename,filenamerst,filenameqmax
   integer :: jahr1, jahr2, jahr3, jahr4
@@ -91,6 +95,7 @@ module mod_param
   ! 0: elsewhere) and mean discharge used to rank the outlets
   integer, allocatable :: chym_mask(:,:)
   real, allocatable :: omdis(:,:)
+  logical :: has_omdis = .false.   ! omdis is a mean discharge (m3/s)
   ! For each sea cell receiving water: the outlet cell it is aggregated into
   integer, allocatable :: colx(:,:), coly(:,:)
   ! Volume (m3) leaving each land mouth cell into the coupled sea during the

@@ -26,6 +26,7 @@ module mod_iface
   use mod_mpimess
   use mod_varandtypes
   use mod_time
+  use mod_reservoir
 
   implicit none
   private
@@ -38,6 +39,7 @@ module mod_iface
 
     subroutine chym_init()
       implicit none
+      real(8) :: resadd
       integer :: i, i1, j1
       integer :: displacem
       integer :: is,js,ks
@@ -198,6 +200,22 @@ module mod_iface
       endif
       call MPI_BARRIER(mycomm,mpierr)
 
+      ! Reservoirs: locate the dams, fill the active ones found empty
+      ! (cold start, or a restart written without reservoirs), set the
+      ! first release. The root global h2o gets the same filling so that
+      ! the storage used by the budget is consistent.
+      call res_init(tdnres, sdate/1000000)
+      if ( nres > 0 ) then
+        resadd = res_fill(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb, resfill)
+        if (myid == 0) then
+          resadd = res_fill(h2o, 1, nlc, 1, nbc, resfill)
+          if ( resadd > 0.0d0 ) write(6,'(1x,a,f10.3,a)') &
+            'CHYM - Reservoirs initially filled with ', resadd*1.0d-9, &
+            ' km3 (not counted in the budget)'
+        end if
+        call res_start(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb)
+      end if
+
       if (myid == 0) then
         time=sdate
         write(tsdate,'(i0.10)') sdate
@@ -236,12 +254,19 @@ module mod_iface
       integer :: t,i,j
       integer :: iv,k
       integer :: ii, jj, idir
-      real(8) :: qloc(6), qtot(6), store0, store1, dtin
+      real(8) :: qloc(7), qtot(7), store0, store1, dtin
       character(len=80) :: string, now
+      integer :: lunres = 0
 
       hourstep = 0
       chym_runoff = 0.0
       if (myid == 0) store0 = routed_storage( )
+      if (myid == 0 .and. nres > 0) then
+        open(newunit=lunres, file=trim(tdnsim)//'_reservoirs.txt', &
+             status='replace', action='write')
+        write(lunres,'(a)') '# date name storage_km3 inflow_m3s '// &
+          'outflow_m3s losses_m3s mean_inflow_m3s k'
+      end if
 
       do while (time <= edate)
 
@@ -287,10 +312,14 @@ module mod_iface
         qsink = 0.0d0
         qirr = 0.0d0
         qmin = 0.0d0
+        qres = 0.0d0
         do i = 1, step
           wkm1_sub=0.0
           call chymmodel(chym_runoff,month,day)
         enddo
+        dtin = 3600.0d0*dstep
+        call res_daily(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb, dtin, &
+                       year, month, day)
         iv = 1
         do i=ide1,ide2
           do j=jde1,jde2
@@ -300,8 +329,8 @@ module mod_iface
             iv = iv+1
           end do
         end do
-        qloc = [ qin, qsea, qout, qsink, qirr, qmin ]
-        call mpi_reduce(qloc, qtot, 6, MPI_DOUBLE_PRECISION, MPI_SUM, &
+        qloc = [ qin, qsea, qout, qsink, qirr, qmin, qres ]
+        call mpi_reduce(qloc, qtot, 7, MPI_DOUBLE_PRECISION, MPI_SUM, &
                         0, mycomm, mpierr)
         iv = cartesian_np(myid+1)
         call mpi_gatherv(seaqsub1d_n,iv,MPI_REAL,seaq1d_n,  &
@@ -351,16 +380,18 @@ module mod_iface
           ! residual = in + created - (sea + out + sinks + irrigation) - dS/dt
           store1 = routed_storage( )
           write(6,'(1x,a)') 'CHYM - Budget (m3/s):   runoff_in    to_sea'// &
-            '   out_catch     sinks  irrigat.   created     dS/dt  residual'
-          write(6,'(1x,a,8f10.1)') 'CHYM - Budget        : ', &
+            '   out_catch     sinks  irrigat.   created     dS/dt  residual'// &
+            ' reservoir'
+          write(6,'(1x,a,9f10.1)') 'CHYM - Budget        : ', &
             qtot(1)/dtin, qtot(2)/dtin, qtot(3)/dtin, qtot(4)/dtin, &
             qtot(5)/dtin, qtot(6)/dtin, (store1-store0)/dtin, &
-            (qtot(1)+qtot(6)-qtot(2)-qtot(3)-qtot(4)-qtot(5) - &
-             (store1-store0))/dtin
+            (qtot(1)+qtot(6)-qtot(2)-qtot(3)-qtot(4)-qtot(5)-qtot(7) - &
+             (store1-store0))/dtin, qtot(7)/dtin
           write(6,'(1x,a,f12.1,a,f12.1)') 'CHYM - Discharge to sea (m3/s):', &
             sum(real(dis_sea,8)), '   of which routed:', qtot(2)/dtin
           store0 = store1
         end if
+        call res_report(lunres, trim(now), dtin)
 !
 !-----------------------------------------------------------------------
 !     Write to restart file

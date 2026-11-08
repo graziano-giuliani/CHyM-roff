@@ -3,6 +3,7 @@ module mod_model
   use mod_param
   use mod_mpimess
   use mod_varandtypes
+  use mod_reservoir
 
   implicit none
   private
@@ -55,9 +56,15 @@ module mod_model
           if (luse(j,i) /= ocean .and. idir >= 1 .and. idir <= 8) then
             owned = ( j >= jde1 .and. j <= jde2 .and. &
                       i >= ide1 .and. i <= ide2 )
-            dm = efficiency*port_sub(j,i)*deltat
-            if ( dm > efficiency * h2o_sub(j,i) ) then
-              dm = efficiency * h2o_sub(j,i)
+            if ( res_active(resid(j,i)) ) then
+              ! Dam: release rule instead of the linear reservoir
+              dm = res_outflow(resid(j,i), h2o_sub(j,i), deltat)
+              res(resid(j,i))%dmlast = dm
+            else
+              dm = efficiency*port_sub(j,i)*deltat
+              if ( dm > efficiency * h2o_sub(j,i) ) then
+                dm = efficiency * h2o_sub(j,i)
+              end if
             end if
             wkm1_sub(j,i) = wkm1_sub(j,i) - dm
             jj = j+ir(idir)
@@ -96,6 +103,16 @@ module mod_model
              if ( h2o_sub(j,i) < 0.0 ) then
                if ( owned ) qmin = qmin - h2o_sub(j,i)
                h2o_sub(j,i) = 0.0
+             end if
+             if ( res_active(resid(j,i)) ) then
+               ! Dam cell: evaporation and withdrawal from the reservoir;
+               ! port reports the release (the storage is not a river).
+               call res_update(resid(j,i), h2o_sub(j,i),                &
+                      wkm1_sub(j,i)+res(resid(j,i))%dmlast+rainload,    &
+                      res(resid(j,i))%dmlast, imon, deltat, owned)
+               bwet_sub(j,i) = h2o_sub(j,i) / chym_dx(j,i)
+               port_sub(j,i) = res(resid(j,i))%dmlast / deltat
+               cycle
              end if
              if ( farm(j,i) ) then
                rirf = irmonfac(imon)/deltat

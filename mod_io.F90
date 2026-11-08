@@ -60,9 +60,9 @@ module mod_io
       integer :: lun
 
       namelist /iniparam/ convfac, efficiency, nfarm, ifarm, &
-              irloss, irmonfac, mouthsep
+              irloss, irmonfac, mouthsep, resfill
       namelist /inputparam/ isread, inirun, yday, dstep, step, &
-                            tdninp, tdnini, tdnstk
+                            tdninp, tdnini, tdnstk, tdnres
       namelist /outparam/ iorstfreq, tdnsim
       namelist /timeparam/ sdate, edate, calendar
 !
@@ -254,6 +254,7 @@ module mod_io
         ! Mean discharge ranks the outlets (as omdis in CHyM_cpl); without
         ! it the drainage area is used.
         has_dis = ( nf90_inq_varid(ncid, 'dis', varid) == nf90_noerr )
+        has_omdis = has_dis
         if ( has_dis ) then
           call nio_check(nf90_get_var(ncid, varid, omdis(:,:)),17)
           where ( omdis > 1.0e10 .or. omdis < 0.0 ) omdis = 0.0
@@ -285,6 +286,7 @@ module mod_io
       call mpi_bcast(chym_drai,nbc*nlc,MPI_REAL, 0,mycomm,mpierr)
       call mpi_bcast(chym_mask,nbc*nlc,MPI_INT, 0,mycomm,mpierr)
       call mpi_bcast(omdis,nbc*nlc,MPI_REAL, 0,mycomm,mpierr)
+      call mpi_bcast(has_omdis,1,MPI_LOGICAL, 0,mycomm,mpierr)
       call mpi_barrier(mycomm,mpierr)
 
       ! River mouths, as in CHyM_cpl: every land cell draining into the
