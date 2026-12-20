@@ -1,11 +1,13 @@
 &iniparam
- convfac = .0002777777,   ! conversion factor from input data units to m/s
-                          ! ERA5 output is m/h (averaged over day) so:
-                          ! mm/h = mm/s * 3600s/h -> 1/3600
-                          ! CORDEX output is mm/s so convfac is 1.0
+ convfac = 1.0,           ! conversion factor from input data units to mm/s
+                          ! (kg m-2 s-1). 1.0 for the files created by
+                          ! era5_runoff.py and for the CORDEX output.
+                          ! Original ERA5 hourly data in m/h: 1000/3600
+ hillslope_k = 1.5,       ! days: residence time of the hillslope store
+                          ! (0 = runoff straight into the rivers)
  mouthsep = 25.0,        ! km: river mouths closer than this are merged
- efficiency = 0.9999,     ! maximum efficiency in transfer
- nfarm = 1,               ! How many class for irrigation
+ efficiency = 1.0,        ! maximum efficiency in transfer
+ nfarm = 0,               ! How many class for irrigation
  ifarm = 76,              ! Their codes
  ! nfarm = 13
  ! ifarm = 30, 31, 35, 36, 37, 38, 39, 76, 92, 93, 94, 95, 96
@@ -34,7 +36,22 @@
 /
 
 &timeparam
- sdate = 1977010100, ! Start date in YYYYMMDDHH
- edate = 1987123100, ! Start date in YYYYMMDDHH
+ sdate = 1990010100, ! Start date in YYYYMMDDHH
+ edate = 1991123100, ! Final date in YYYYMMDDHH
  calendar = 'gregorian',
+/
+
+! Optional: global attributes of the output files (CORDEX style).
+! Empty entries are not written.
+&metadata
+ institution = 'Abdus Salam International Centre for Theoretical Physics, Trieste, Italy',
+ institute_id = 'ICTP',
+ contact = ' ',
+ project_id = 'CORDEX',
+ domain = 'MED-12',
+ driving_model_id = 'ECMWF-ERA5',
+ driving_experiment_name = ' ',
+ experiment_id = 'evaluation',
+ references = ' ',
+ comment = ' ',
 /

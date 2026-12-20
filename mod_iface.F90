@@ -64,10 +64,16 @@ module mod_iface
       call setup_model_indexes
       if (allocated(port_sub)) deallocate(port_sub)
       allocate (port_sub(jde1gb:jde2gb,ide1gb:ide2gb))
+      if (allocated(pmean_sub)) deallocate(pmean_sub)
+      allocate (pmean_sub(jde1gb:jde2gb,ide1gb:ide2gb))
+      pmean_sub = 0.
       if (allocated(wkm1_sub)) deallocate(wkm1_sub)
       allocate (wkm1_sub(jde1gb:jde2gb,ide1gb:ide2gb))
       if (allocated(h2o_sub)) deallocate(h2o_sub)
       allocate (h2o_sub(jde1gb:jde2gb,ide1gb:ide2gb))
+      if (allocated(hsl_sub)) deallocate(hsl_sub)
+      allocate (hsl_sub(jde1gb:jde2gb,ide1gb:ide2gb))
+      hsl_sub = 0.
       if (allocated(bwet_sub)) deallocate(bwet_sub)
       allocate (bwet_sub(jde1gb:jde2gb,ide1gb:ide2gb))
       if (allocated(seaq_sub)) deallocate(seaq_sub)
@@ -96,6 +102,8 @@ module mod_iface
         mpierr)
       if (myid  == 0) then
         allocate(port1d(nngbp),bwet1d(nngbp),h2o1d(nngbp),wkm11d(nngbp))
+        allocate(hsl1d(nngbp))
+        hsl1d=0.
         port1d=0.
         wkm11d=0.
         bwet1d=0.
@@ -136,6 +144,14 @@ module mod_iface
       allocate(bwetsub1d_n(iyp*jxp))
       allocate(wkm1sub1d_n(iyp*jxp))
       allocate(seaqsub1d_n(iyp*jxp))
+      allocate(pmeansub1d_n(iyp*jxp), pmean1d_n(jx*iy), pmean(nlc,nbc))
+      allocate(hslsub1d(iypgb*jxpgb), hslsub1d_n(iyp*jxp), hsl1d_n(jx*iy))
+      hslsub1d = 0.
+      hslsub1d_n = 0.
+      hsl1d_n = 0.
+      pmeansub1d_n = 0.
+      pmean1d_n = 0.
+      pmean = 0.
       allocate(seaq1d_n(jx*iy))
       seaqsub1d_n = 0.
       seaq1d_n = 0.
@@ -180,6 +196,8 @@ module mod_iface
                              jde1gbp(i),jde2gbp(i),displacem)
             call mypack_real_grid(port,port1d,ide1gbp(i),ide2gbp(i),    &
                              jde1gbp(i),jde2gbp(i),displacem)
+            call mypack_real_grid(hsl,hsl1d,ide1gbp(i),ide2gbp(i),      &
+                             jde1gbp(i),jde2gbp(i),displacem)
             displacem = displacem + iypgbp(i)*jxpgbp(i)
             cartesian_np(i) = iypp(i)*jxpp(i)
             cartesian_npoint(i) = iypgbp(i)*jxpgbp(i)
@@ -193,6 +211,10 @@ module mod_iface
            mpi_real,h2osub1d,iypgb*jxpgb, mpi_real, 0, mycomm, mpierr)
         call mpi_scatterv(port1d, cartesian_npoint, cartesian_displ,    &
            mpi_real,portsub1d,iypgb*jxpgb, mpi_real, 0, mycomm, mpierr)
+        call mpi_scatterv(hsl1d, cartesian_npoint, cartesian_displ,     &
+           mpi_real,hslsub1d,iypgb*jxpgb, mpi_real, 0, mycomm, mpierr)
+        call myunpack_real_grid(hslsub1d,hsl_sub,ide1gb,ide2gb,jde1gb,   &
+            jde2gb)
         call myunpack_real_grid(h2osub1d,h2o_sub,ide1gb,ide2gb,jde1gb,   &
             jde2gb)
         call myunpack_real_grid(portsub1d,port_sub,ide1gb,ide2gb,jde1gb, &
@@ -213,6 +235,7 @@ module mod_iface
             'CHYM - Reservoirs initially filled with ', resadd*1.0d-9, &
             ' km3 (not counted in the budget)'
         end if
+        if ( isread == 1 ) call res_rst_read(trim(tdnini))
         call res_start(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb)
       end if
 
@@ -313,10 +336,14 @@ module mod_iface
         qirr = 0.0d0
         qmin = 0.0d0
         qres = 0.0d0
+        pmean_sub = 0.0
         do i = 1, step
           wkm1_sub=0.0
           call chymmodel(chym_runoff,month,day)
+          pmean_sub = pmean_sub + port_sub
         enddo
+        ! mean discharge over the input step, for the output
+        pmean_sub = pmean_sub / real(step)
         dtin = 3600.0d0*dstep
         call res_daily(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb, dtin, &
                        year, month, day)
@@ -326,6 +353,8 @@ module mod_iface
             portsub1d_n(iv)=port_sub(j,i)
             h2osub1d_n(iv)=h2o_sub(j,i)
             seaqsub1d_n(iv)=seaq_sub(j,i)
+            pmeansub1d_n(iv)=pmean_sub(j,i)
+            hslsub1d_n(iv)=hsl_sub(j,i)
             iv = iv+1
           end do
         end do
@@ -339,6 +368,12 @@ module mod_iface
         call mpi_gatherv(portsub1d_n,iv,MPI_REAL,port1d_n,  &
                 cartesian_np, cartesian_dis,                &
                 MPI_REAL,0,cartesian_communicator, mpierr)
+        call mpi_gatherv(pmeansub1d_n,iv,MPI_REAL,pmean1d_n, &
+                cartesian_np, cartesian_dis,                &
+                MPI_REAL,0,cartesian_communicator, mpierr)
+        call mpi_gatherv(hslsub1d_n,iv,MPI_REAL,hsl1d_n,    &
+                cartesian_np, cartesian_dis,                &
+                MPI_REAL,0,cartesian_communicator, mpierr)
         call mpi_gatherv(h2osub1d_n,iv,MPI_REAL,h2o1d_n,    &
                 cartesian_np, cartesian_dis,                &
                 MPI_REAL,0,cartesian_communicator, mpierr)
@@ -348,7 +383,9 @@ module mod_iface
             do i=ide1p(k),ide2p(k)
               do j=jde1p(k),jde2p(k)
                 port(j,i) = port1d_n(iv)
+                pmean(j,i) = pmean1d_n(iv)
                 h2o(j,i) = h2o1d_n(iv)
+                hsl(j,i) = hsl1d_n(iv)
                 seaq(j,i) = seaq1d_n(iv)
                 iv = iv + 1
               end do
@@ -400,6 +437,9 @@ module mod_iface
         if (myid == 0 ) then
           if (iorstfreq /= 0) then
             call createnc2(hourstep,iorstfreq)
+            ! the state of the release rule of the dams
+            if ( len_trim(rst_written) > 0 ) &
+              call res_rst_write(trim(rst_written))
           end if
         end if
 !-----------------------------------------------------------------------
@@ -407,9 +447,13 @@ module mod_iface
 !-----------------------------------------------------------------------
 !
         if (myid == 0 ) then
-          port_out = int(port)
-          call add_timestep(chymout%ncid,chymout%varid(3),iostep)
-          call write_dynvar(chymout%ncid,chymout%varid(4),port_out, &
+          ! Mean over the input step (the restart keeps the state, port)
+          port_out = pmean
+          call add_timestep_bnds(chymout%ncid,chymout%varid(3), &
+                                 chymout%varid(8),iostep)
+          ! missing outside the river network
+          call write_dynvar(chymout%ncid,chymout%varid(4), &
+                            merge(port_out,fillvalue,chym_mask == 2), &
                             iostep)
           call write_dynvar(chymout%ncid,chymout%varid(6),dis_sea, &
                             iostep)
@@ -434,7 +478,8 @@ module mod_iface
 
     end subroutine chym_run
 
-    ! Water stored in the routed cells (root rank, global arrays)
+    ! Water stored in the routed cells, hillslope stores included (root
+    ! rank, global arrays)
     real(8) function routed_storage( ) result(st)
       implicit none
       integer :: i, j, idir
@@ -443,7 +488,7 @@ module mod_iface
         do i = 1, nlc
           idir = fmap(i,j)
           if ( luse(i,j) /= ocean .and. idir >= 1 .and. idir <= 8 ) then
-            st = st + real(h2o(i,j),8)
+            st = st + real(h2o(i,j),8) + real(hsl(i,j),8)
           end if
         end do
       end do

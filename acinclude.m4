@@ -6,7 +6,7 @@ AC_DEFUN([AX_PROG_NC_CONFIG], [
   AC_REQUIRE([AC_PROG_EGREP])
 
   AC_CACHE_CHECK([if nc-config program is present],[ax_cv_prog_nc_config],[
-  AS_IF([nc-config --version 2>/dev/null | egrep -q '^netCDF '],
+  AS_IF([nc-config --version 2>/dev/null | grep -E -q '^netCDF '],
         [ax_cv_prog_nc_config=yes], [ax_cv_prog_nc_config=no])
       ])
   AS_IF([test "$ax_cv_prog_nc_config" = "yes"], [[$1]], [[$2]])
@@ -16,7 +16,7 @@ AC_DEFUN([AX_PROG_NF_CONFIG], [
   AC_REQUIRE([AC_PROG_EGREP])
 
   AC_CACHE_CHECK([if nf-config program is present],[ax_cv_prog_nf_config],[
-  AS_IF([nf-config --version 2>/dev/null | egrep -q '.*'],
+  AS_IF([nf-config --version 2>/dev/null | grep -E -q '.*'],
         [ax_cv_prog_nf_config=yes], [ax_cv_prog_nf_config=no])
       ])
   AS_IF([test "$ax_cv_prog_nf_config" = "yes"], [[$1]], [[$2]])
@@ -24,7 +24,7 @@ AC_DEFUN([AX_PROG_NF_CONFIG], [
 
 AC_DEFUN([RR_PATH_NETCDF],[
 
-  AC_CHECKING([for NetCDF])
+  AS_MESSAGE([checking for NetCDF...])
 
   save_CPPFLAGS="$CPPFLAGS"
   save_LDFLAGS="$LDFLAGS"
@@ -39,7 +39,7 @@ AC_DEFUN([RR_PATH_NETCDF],[
   netcdf=no
 
   AC_LANG_PUSH([C])
-  AC_CHECKING([for netcdf.h])
+  AS_MESSAGE([checking for netcdf.h...])
   AC_CHECK_HEADER([netcdf.h],
                   [netcdf=yes], [netcdf=no])
 
@@ -47,25 +47,25 @@ AC_DEFUN([RR_PATH_NETCDF],[
       AC_MSG_ERROR([NetCDF include not found])
   fi
 
-  AC_CHECKING([for libnetcdf])
+  AS_MESSAGE([checking for libnetcdf...])
   AC_CHECK_LIB([netcdf], [nc_close],
                [netcdf=yes], [netcdf=no])
   if test "x$netcdf" = "xno"; then
-    AC_CHECKING([if we need to link hdf5 library])
+    AS_MESSAGE([checking if we need to link hdf5 library...])
     NC_LDFLAGS="$NC_LDFLAGS -L$HDF5_PREFIX/lib"
     LDFLAGS="$LDFLAGS $NC_LDFLAGS"
     LIBS="$LIBS -lhdf5 -lhdf5_hl"
     AC_CHECK_LIB([netcdf], [nc_sync],
                  [netcdf=yes], [netcdf=no])
     if test "x$netcdf" = "xno"; then
-      AC_CHECKING([if we need to link szlib library])
+      AS_MESSAGE([checking if we need to link szlib library...])
       NC_LDFLAGS="$NC_LDFLAGS -L$SZIP_PREFIX/lib"
       LDFLAGS="$LDFLAGS $NC_LDFLAGS"
       LIBS="$LIBS -lsz"
       AC_CHECK_LIB([netcdf], [nc_inq_libvers],
                    [netcdf=yes], [netcdf=no])
       if test "x$netcdf" = "xno"; then
-        AC_CHECKING([if we need to link libraries for HDF4])
+        AS_MESSAGE([checking if we need to link libraries for HDF4...])
         LDFLAGS="$LDFLAGS $NC_LDFLAGS"
         LIBS="$LIBS -lmfhdf -ldf -ljpeg"
         AC_CHECK_LIB([netcdf], [nc_enddef],
@@ -109,7 +109,7 @@ AC_DEFUN([RR_PATH_NETCDF],[
        *)
          search="nf_close";;
     esac
-    AC_CHECKING([for libnetcdff])
+    AS_MESSAGE([checking for libnetcdff...])
     LIBS="-lnetcdff $LIBS"
     AC_CHECK_LIB([netcdff], [$search],
                [netcdf=yes], [netcdf=no])
@@ -127,14 +127,14 @@ dnl
 AC_DEFUN([RR_PATH_NETCDF_F90],[
 
   AC_LANG_PUSH([Fortran])
-  AC_CHECKING([for NetCDF module file])
+  AS_MESSAGE([checking for NetCDF module file...])
   save_FCFLAGS="$FCFLAGS"
 
   if test -z "$NC_INCLUDES"; then
     for flag in "-I" "-M" "-p"; do
       FCFLAGS="$flag$NC_PREFIX/include $save_FCFLAGS"
       AC_COMPILE_IFELSE(
-        [AC_LANG_PROGRAM([ ],
+        [AC_LANG_PROGRAM([],
                          [      use netcdf])],
                          [netcdf=yes; NC_FCFLAGS=$flag],
                          [netcdf=no])
@@ -151,7 +151,7 @@ AC_DEFUN([RR_PATH_NETCDF_F90],[
   else
     FCFLAGS="$NC_INCLUDES $save_FCFLAGS"
     AC_COMPILE_IFELSE(
-      [AC_LANG_PROGRAM([ ],
+      [AC_LANG_PROGRAM([],
                        [[      use netcdf]])],
                        [netcdf=yes],
                        [netcdf=no])
@@ -169,14 +169,14 @@ AC_DEFUN([RR_PATH_NETCDF_F90],[
 ])
 
 AC_DEFUN([RR_NETCDF4],[
-  AC_CHECKING([for NetCDF HDF5])
+  AS_MESSAGE([checking for NetCDF HDF5...])
   save_FCFLAGS="$FCFLAGS"
 
   if test -z "$NC_INCLUDES"; then
     for flag in "-I" "-M" "-p"; do
       FCFLAGS="$flag$NC_PREFIX/include $save_FCFLAGS"
       AC_COMPILE_IFELSE(
-        [AC_LANG_PROGRAM([ ],
+        [AC_LANG_PROGRAM([],
                          [
          use netcdf
          implicit none
@@ -193,7 +193,7 @@ AC_DEFUN([RR_NETCDF4],[
   else
     FCFLAGS="$NC_INCLUDES $save_FCFLAGS"
     AC_COMPILE_IFELSE(
-      [AC_LANG_PROGRAM([ ],
+      [AC_LANG_PROGRAM([],
                        [
          use netcdf
          implicit none
@@ -207,10 +207,10 @@ AC_DEFUN([RR_NETCDF4],[
     fi
     FCFLAGS="$save_FCFLAGS"
   fi
-  AC_CHECKING([for NetCDF filtering capability])
+  AS_MESSAGE([checking for NetCDF filtering capability...])
   FCFLAGS="$NC_INCLUDES $save_FCFLAGS"
   AC_COMPILE_IFELSE(
-    [AC_LANG_PROGRAM([ ],
+    [AC_LANG_PROGRAM([],
                      [
        use netcdf
        implicit none
@@ -227,7 +227,7 @@ AC_DEFUN([RR_NETCDF4],[
 ])
 
 AC_DEFUN([RR_CDF5],[
-  AC_CHECKING([for NetCDF CDF5 format])
+  AS_MESSAGE([checking for NetCDF CDF5 format...])
   AC_LANG_PUSH([Fortran])
   save_FCFLAGS="$FCFLAGS"
 
@@ -235,7 +235,7 @@ AC_DEFUN([RR_CDF5],[
     for flag in "-I" "-M" "-p"; do
       FCFLAGS="$flag$NC_PREFIX/include $save_FCFLAGS"
       AC_COMPILE_IFELSE(
-        [AC_LANG_PROGRAM([ ],
+        [AC_LANG_PROGRAM([],
                          [
          use netcdf
          implicit none
@@ -252,7 +252,7 @@ AC_DEFUN([RR_CDF5],[
   else
     FCFLAGS="$NC_INCLUDES $save_FCFLAGS"
     AC_COMPILE_IFELSE(
-      [AC_LANG_PROGRAM([ ],
+      [AC_LANG_PROGRAM([],
                        [
          use netcdf
          implicit none
@@ -377,16 +377,16 @@ if test x = x"$MPILIBS"; then
 	AC_CHECK_LIB(mpich, MPI_Init, [MPILIBS="-lmpich"])
 fi
 
-dnl We have to use AC_TRY_COMPILE and not AC_CHECK_HEADER because the
+dnl We have to use AC_COMPILE_IFELSE and not AC_CHECK_HEADER because the
 dnl latter uses $CPP, not $CC (which may be mpicc).
 AC_LANG_CASE([C], [if test x != x"$MPILIBS"; then
 	AC_MSG_CHECKING([for mpi.h])
-	AC_TRY_COMPILE([#include <mpi.h>],[],[AC_MSG_RESULT(yes)], [MPILIBS=""
+	AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <mpi.h>]],[])],[AC_MSG_RESULT(yes)], [MPILIBS=""
 		AC_MSG_RESULT(no)])
 fi],
 [C++], [if test x != x"$MPILIBS"; then
 	AC_MSG_CHECKING([for mpi.h])
-	AC_TRY_COMPILE([#include <mpi.h>],[],[AC_MSG_RESULT(yes)], [MPILIBS=""
+	AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <mpi.h>]],[])],[AC_MSG_RESULT(yes)], [MPILIBS=""
 		AC_MSG_RESULT(no)])
 fi],
 [Fortran 77], [if test x != x"$MPILIBS"; then
@@ -425,7 +425,7 @@ AC_DEFUN([AX_PROG_PNETCDF_CONFIG], [
   AC_REQUIRE([AC_PROG_EGREP])
 
   AC_CACHE_CHECK([if pnetcdf-config program is present],[ax_cv_prog_pnetcdf_config],[
-  AS_IF([pnetcdf-config --version 2>/dev/null | egrep -q '(PnetCDF|parallel-netcdf) '],
+  AS_IF([pnetcdf-config --version 2>/dev/null | grep -E -q '(PnetCDF|parallel-netcdf) '],
         [ax_cv_prog_pnetcdf_config=yes], [ax_cv_prog_pnetcdf_config=no])
       ])
   AS_IF([test "$ax_cv_prog_pnetcdf_config" = "yes"], [[$1]], [[$2]])
@@ -433,7 +433,7 @@ AC_DEFUN([AX_PROG_PNETCDF_CONFIG], [
 
 AC_DEFUN([RR_PATH_PNETCDF],[
 
-  AC_CHECKING([for Parallel NetCDF])
+  AS_MESSAGE([checking for Parallel NetCDF...])
 
   save_CPPFLAGS="$CPPFLAGS"
   save_FCFLAGS="$FCFLAGS"
@@ -450,7 +450,7 @@ AC_DEFUN([RR_PATH_PNETCDF],[
   pnetcdf=no
 
   AC_LANG_PUSH([C])
-  AC_CHECKING([for pnetcdf.h])
+  AS_MESSAGE([checking for pnetcdf.h...])
   AC_CHECK_HEADER([pnetcdf.h],
                   [pnetcdf=yes], [pnetcdf=no])
 
@@ -458,7 +458,7 @@ AC_DEFUN([RR_PATH_PNETCDF],[
       AC_MSG_ERROR([Parallel NetCDF include not found])
   fi
 
-  AC_CHECKING([for libpnetcdf])
+  AS_MESSAGE([checking for libpnetcdf...])
   AC_CHECK_LIB([pnetcdf], [ncmpi_close],
                [pnetcdf=yes], [pnetcdf=no])
   if test "x$pnetcdf" = "xno"; then

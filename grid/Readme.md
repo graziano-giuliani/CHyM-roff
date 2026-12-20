@@ -1,152 +1,231 @@
-# Procedure
+# CHyM static data from HydroSHEDS
 
-This file describes the procedure to create input files for the CHyM preproc.
+The python program **hydro2chym.py** creates the static file needed by CHyM
+(grid, mask, river network, drainage area, slope, land use, flow velocity)
+for a regional domain. It replaces the Fortran *preproc* program and all the
+scripts previously used to prepare its input.
 
-# NOTE!
+The river network is **not** computed from a smoothed coarse DEM: the 15
+arc-second flow directions of HydroSHEDS are coarsened on the model grid.
+All the settings are in the file **hydro2chym.yaml**.
 
-IT IS USER TASK TO EXAMINE THE python SCRIPTS AND VERIFY ALL THE PACKAGES
-IMPORTED ARE AVAILABLE ON HER SYSTEM.
+## Quick start
 
-## Create the Gridfile
+     python3 hydro2chym.py hydro2chym.yaml
 
-Create grid file using the python script, either onto regular
-latitude-longitude grid or an ORCA NEMO tripolar grid
+With the settings provided, this creates the file for the Mediterranean and
+Black Sea at 0.05 degrees in less than one minute, using 6 GB of memory.
 
-### Regular lat-lon grid
+## Software
 
-Edit the **makegrid.yaml** input file for extremes and resolution.
+Python 3 with *numpy*, *scipy*, *numba*, *netCDF4*, *rasterio* and *pyyaml*:
 
-Run the python script **makegrid.py** to create the **gridfile.nc**
+     pip install numpy scipy numba netCDF4 rasterio pyyaml
 
-### ORCA NEMO Mediterranenan Grid
+## Input data
 
-I have an input file, **namelist_R12**, for the CHyM Mediterranean
-domain in the **MED12-ocean-mit** repository [here](https://github.com/graziano-giuliani/MED12-ocean-mit).
+| File | Content | Used for |
+|---|---|---|
+| `hyd_glo_dir_15s.tif` | Flow directions, 15s, global | River network |
+| `hyd_glo_acc_15s.tif` | Flow accumulation, 15s, global | Find the basins cut by the grid edges |
+| `hyd_glo_msk_15s.tif` | Mask, 15s, global | Tell sea outlets from inland sinks |
+| `hyd_glo_dem_15s.tif` | Void-filled DEM, 15s, global | Elevation and river slope |
+| `gbogegeo20.tif` | GLCC Global Ecosystems land use, 30s, global | Roughness |
 
-In the **MED12-ocean-mit/grid** directory, run:
+* The HydroSHEDS version 1 *core products* are available from the
+  [HydroSHEDS site](https://www.hydrosheds.org/products/hydrosheds).
+  Their license requires the citation given below.
+* The GLCC data are available from the USGS
+  [here](https://doi.org/10.5066/F7GB230D). The classification required is
+  the Global Ecosystems one, in geographic projection.
 
-     ./create_coordinates namelist_R12
+HydroBASINS, HydroRIVERS and the conditioned DEM are not needed. The
+conditioned DEM must not be used for the slope: on the large rivers its bed is
+carved in steps, flat for hundreds of kilometres (the Danube is at -9 m from
+Orsova for 250 km, at -18 m for the last 300 km).
 
-and copy the file **1_coordinates_ORCA_R12.nc** in this directory as the file
-**orca_coordinates.nc**.
+## How to set up your own domain
 
-Run the python script **makegrid.py** to create the **gridfile.nc** using the
-*orca_grid* settings.
+Copy *hydro2chym.yaml* to a new file, edit it following these steps, and give
+it as argument to the program. File names in it are relative to its directory.
 
-## Input datasets for the Mediterranean basin
+### 1. Files
 
-### Source global datasets:
+Set the `output` name and the paths of the input files.
 
-The HydroSheds, HydroRivers and HydroBasins data can be obtained from [Hydrosheds](https://www.hydrosheds.org)
+### 2. Grid
 
-The GLCC data can be otianed from the USGS [here](https://doi.org/10.5066/F7GB230D). The classification required is the Geo-Biosphere Observatories GEO20.
+The grid is a regular latitude-longitude one. Each cell is an exact number of
+15s pixels, so that no interpolation of the river network is needed:
 
-### Interpolate on regional domain
+| `pixels_per_cell` | Resolution |
+|---|---|
+| 12 | 0.05 degrees |
+| 15 | 0.0625 degrees |
+| 24 | 0.1 degrees |
 
-The global files are high resolution and BIG, so the first step is to cut a
-smaller area and interpolate the land cover area onto the chosen grid.
+`west`, `east`, `south` and `north` are the **edges** of the grid, not the
+cell centers, and must be multiples of the resolution.
 
-The user can find a python script doing these steps. It needs the user to
-have installed [cdo](https://code.mpimet.mpg.de/projects/cdo) and
-[GDAL](https://gdal.org/en/stable).
+The grid must contain the **whole catchments** of the rivers, not only the
+coast. If a basin is cut, the program reports it:
 
-Once the two input global dataset files
-are copied or linked in this directory (*hyd_glo_dem_15s.tif* and
-*gbogegeo20.tif*) and the *gridfile.nc* is present, the user can run the
-interpolation script:
+     TRUNCATED basin, mouth 31.44N 30.39E: 259610 of 13971510 pixels are in the grid
 
-     python3 interpolate.py
+Enlarge the grid until no important river is listed. If this is not possible,
+the discharge of that river must be prescribed in CHyM: this is what is done
+for the Nile above.
 
-The result should be the the two files:
+The memory needed is about 60 bytes for each 15s pixel of the domain, whatever
+the resolution chosen: 6 GB for the Mediterranean, and some 22 GB for the Indian
+Ocean example in *hydro2chym.yaml*. The domain cannot cross the 180 degrees
+meridian.
 
-1. *HydroSheds_15s.nc* : contains "windowed" data on the original 15s grid covering the area defined in the *gridfile.nc*
-2. *landfile.nc* : GLCC GBO data interpolated on the target grid from the GLCC *30s* AVHRR daraset using the Largest Area Fraction cdo algorithm.
+### 3. Seas
 
-#### Optional:
+Under `seas` give the longitude and latitude of one point in each sea which
+receives the rivers. A sea is all the water connected to that point. Only the
+basins flowing there are kept: all the others, and the closed basins, are
+masked out. Seas connected only by narrow straits need a point each, as the
+straits may be closed at 15s: this is why Marmara, Black Sea and Azov are
+listed.
 
-The user may want to create a clipped down version of the global HydroRivers shape file (same source as Hydrosheds). For the Mediterranean (NOT USED!) this would boil down to:
+### 4. Barriers
 
-     ogr2ogr -clipsrc -7.0 27.0 48.5 63.5 filtered.shp HydroRIVERS_v10.shp 
+Under `barriers` give boxes (west, east, south, north) where the water must be
+cut, to separate a sea from the rest of the ocean. For the Mediterranean it is
+Gibraltar.
 
-Note the extrema here are for the Mediterranean experiment.
+If the ocean model covers only a **part of an ocean**, use barriers along its
+open boundaries. The river grid is in general larger than the ocean domain, to
+contain the catchments, and without barriers there would be rivers flowing
+into a sea which the ocean model does not have. A complete example for the
+Indian Ocean is in the comments of *hydro2chym.yaml*.
 
-## Create land/ocean mask
+### 5. River slope and flow velocity
 
-### ORCA Mediterranenan Grid
+The slope $S$ of a cell is measured along its river on the void-filled DEM,
+over a reach extended downstream and upstream (on the main stem) until the
+drop is `min_drop` (20 m) or the length is `max_length` (400 km), in the
+`slope` section. The errors of the DEM are some metres, and on the large
+rivers the drop is a few centimetres per kilometre: a reach of one cell would
+give a flat or uphill river and a velocity far too low. On the steep streams
+the reach is one cell long.
 
-For the ORCA Med GRID, we can use the MITgcm mask file to create a common
-land/ocean mask. After running the bathymetry step of the MITgcm processing,
-the created mask has been extended and "corrected" to remove differences in
-the two coastlines. The user may want to look in the scripts I have used to
-replicate my setting OR adapt to her own needs.
 
-1. Extend the MITgcm Mediterranean mask.
+The velocity of the water leaving a cell with slope $S$ and drained area $D$
+(in square kilometers, the cell included) is:
 
-      python3 extend_mask.py
+$$v = \frac{\sqrt{S} R^{\frac{2}{3}}}{n} \qquad R = \alpha + \beta \max(D,D_{min})^{\gamma}$$
 
-2. Fine tuning the mask. It is both to match the coastlines between CHyM and MITgcm, and to reduce computational cost by removing basins not feeding into the Mediterranean-Black Sea basins. It needs the user to download also Basin shapefiles from the HydroSheds. The resulting maskfile will contain the following mask:
+where the roughness $n$ is $f M$ on the hillslopes, with $M$ the Manning
+coefficient of the land use and $f$ a factor, and the channel roughness $n_c$
+in the rivers, the same everywhere; $1/n$ goes linearly from one to the other:
 
-* 0 : Points that should be masked out.
-* 1 : Ocean points for BOTH MITgcm and CHyM.
-* 2 : land points the CHyM should work on.
+$$\frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)$$
 
-      python3 cleanmask.py
+The parameters are `alpha`, `beta`, `gamma`, `channel_n` ($n_c$),
+`hillslope_factor` ($f$) and `min_area` ($D_{min}$) under `velocity`, and the
+table of $M$ is under `manning`. The velocity is limited to `max_velocity`.
+An old configuration with `delta` in place of `channel_n` is still accepted:
+it gives $n_c = M/\delta$, which depends on the land use of the river cell.
 
-### Regular lat/lon grid
+These are calibration parameters. The river velocity is inversely
+proportional to `channel_n`: a smaller value gives earlier and sharper
+floods, with almost no effect on the mean discharge. The value of the file,
+$n_c = 0.010$, is calibrated with the travel time of the flood waves between
+the GRDC gauging stations of the domain: the procedure, to repeat for a new
+domain, is in the [calibration](../calibration/README.md) directory. It is
+not a true Manning coefficient, as it also accounts for the flood wave being
+faster than the water and for the hydraulic radius of the formula.
 
-Run the script **createmask_ll.py**, which creates the mask based on the
-landuse category in the file **landfile.nc**
+The table of $M$ groups the land use classes in families with the floodplain
+values of Chow (1959, Table 5-6): short grass 0.030, field crops 0.040, brush
+0.050-0.070, timber 0.100-0.120, dense forest 0.150; urban areas are smooth
+paved surfaces (0.015). `hillslope_factor` = 1.6 keeps the mean velocity of
+the hillslopes of the previous table. It has little effect on the timing of
+the floods, as the channel term dominates $1/n$ above a few tens of square
+kilometres: the delay of the catchments is given by the hillslope store of
+the model (*hillslope_k* in the namelist), see the
+[calibration](../calibration/README.md) directory.
 
-      python3 createmask_ll.py
+### 6. Run and check
 
-## Create River Network enforcing (optional)
+     python3 hydro2chym.py mydomain.yaml
 
-It is based on reach python package, here my fork:
+Look at the messages of the program:
 
-  * https://github.com/graziano-giuliani/reach-streamfilter
+* `TRUNCATED basin`: see step 2.
+* `EXCLUDED` land cells: small areas for which no way to the sea is found.
+* `rivers > ... area error`: difference between the drained area in the model
+  and in HydroSHEDS. For the Mediterranean the median is 1% above 1000
+  square kilometers.
+* `land area`: it must be close to the HydroSHEDS one.
 
-I have a script located in this directory **create_rivernet.py**
+Then look at the output file. *dra* shows the river network (use a logarithmic
+scale), *msk* the basins selected. Check the position of the mouths and the
+drained area of the main rivers.
 
-It must be run in the **reach-streamfilter** directory. Download the input
-data:
+## Output file
 
-     https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_shp.zip
+| Variable | Content |
+|---|---|
+| `lon`, `lat`, `corner_lon`, `corner_lat`, `aer` | Cell center, corners, area (km2) |
+| `msk` | 0 excluded, 1 sea receiving the rivers, 2 land |
+| `fdm` | Flow direction, 1-8: NW N NE E SE S SW W; 0 none, -1 grid frame |
+| `dra` | Upstream area (km2), **without** the cell itself |
+| `dem` | Median elevation (m) |
+| `acc` | Slope along the river |
+| `lus` | Land use. 15 (water) marks all the cells which are not land in CHyM |
+| `alf` | Flow velocity (m/s) |
+| `run` | Travel time to the mouth (hours) |
+| `manning` | Manning coefficients |
+| `hs_upa`, `outlet_lat`, `outlet_lon` | HydroSHEDS upstream area and position of the cell outlet. Not used by CHyM, for checks only |
 
-and uncompress it in the dat directory. Edit the python script to reflect
-your domain, and run it. Copy all the data in the **out/filtered** data in
-this directory. Create a raster data out of that:
-   
-     gdal_rasterize -a DIST_DN_KM -tr 0.025 0.025 -of NetCDF \
-       -ot Float32 -a_nodata -1 filtered.shp rivernet_ll.nc
-     ncrename -v Band1,network rivernet_ll.nc
-     cdo remaplaf,gridfile.nc rivernet_ll.nc rivernet.nc
+## Use in CHyM
 
-## Create the conditioned DEM for the model
+* For the coupled model, set the file name as `dnstt` in *chym.namelist*.
+* The prescribed discharges (`NILE`, `BLACKSEA`, `AZOV`) are selected in the
+  Makefile of CHyM_cpl. Remove `-DNILE` if the Nile is not in your domain.
+* The reservoirs table contains the position and drained area of the dams on
+  the model grid. It must be created again with *gdw_to_reservoirs.py* each
+  time the grid is changed, see the
+  [main README](../README.md).
+* The river grid and the ocean grid are independent, so the coastlines are
+  different: the discharge must be assigned to the ocean model points.
 
-Once all data are in the directory, the script **makedem.py** should be
-executed to create the input **demfile.nc**
+## How it works
 
-The script is using settings for the Mediterranean, but the user can modify
-it to her liking.
+1. The seas are identified, and all the pixels draining there are selected.
+2. A cell is sea if more than half of it is sea, otherwise it is land if the
+   selected basins are the largest part of what remains.
+3. Each land cell has an outlet pixel, which is the one with the largest
+   upstream area among the streams which really cross the cell.
+4. From the outlet pixel the flow is followed downstream to the outlet of
+   another cell. If it is a neighbour, this gives the flow direction.
+5. Otherwise a short path is searched, starting from the largest rivers, which
+   can take the cells of smaller streams.
+6. The slope is computed along the river on the void-filled DEM, over a reach
+   of at least one cell, extended until the drop is above the errors of the
+   DEM.
 
-The algorithm used for the coarsening of the input high resolution DEM file
-is the following:
+## References
 
-1. Read all input datasets:
-    1. The *gridfile.nc* created above
-    2. The *HydroSheds_15s.nc* created above
-    3. The *maskfile.nc* created above
-    4. The *HydroRIVERS_v10.shp* or the clipped down file created above.
-2. Loop over the gridcell of the coarse destination grid and for all the selected ($mask == 2$) points falling in the polygon enclosed by the gridcell compute the "high" ($50$ percentile) and "low" ($10$ percentile) values.
-3. Select one value or the other if the gridcell intersects a river basin as defined by the shapefile vectors simplified to a target resolution.
-4. Write the final (hopefully still) conditioned coarse DEM file.
-
-Once this is done, the input files for the CHyM preproc are ready:
-
-  * *gridfile.nc* : File containing the grid geolocation informations
-  * *maskfile.nc* : CHyM land sea mask
-  * *landfile.nc* : Land use categories
-  * *demfile.nc* : Conditioned Digital elevation model topography
-  * *rivernet.nc* : OPTIONAL AND CURRENTLY NOT USED
-
-Proceed!
+* Lehner, B., Verdin, K., Jarvis, A. (2008): New global hydrography derived
+  from spaceborne elevation data. *Eos, Transactions, AGU*, 89(10), 93-94.
+  [doi:10.1029/2008EO100001](https://doi.org/10.1029/2008EO100001).
+  Data available at https://www.hydrosheds.org
+* HydroSHEDS Technical Documentation, version 1.4, distributed with the data.
+* Global Land Cover Characterization (GLCC), USGS EROS.
+  [doi:10.5066/F7GB230D](https://doi.org/10.5066/F7GB230D)
+* Chow, V. T. (1959): *Open-channel hydraulics*. McGraw-Hill, New York,
+  680 pp.
+* Coppola, E., Tomassetti, B., Mariotti, L., Verdecchia, M., Visconti, G.
+  (2007): Cellular automata algorithms for drainage network extraction and
+  rainfall data assimilation. *Hydrological Sciences Journal*, 52(3), 579-592.
+  [doi:10.1623/hysj.52.3.579](https://doi.org/10.1623/hysj.52.3.579)
+* Eilander, D. et al. (2021): A hydrography upscaling method for
+  scale-invariant parametrization of distributed hydrological models.
+  *Hydrology and Earth System Sciences*, 25, 5287-5313.
+  [doi:10.5194/hess-25-5287-2021](https://doi.org/10.5194/hess-25-5287-2021).
+  The method used here is similar in principle, but it is not the same.

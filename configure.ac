@@ -3,12 +3,12 @@
 
 AC_PREREQ([2.63])
 AC_INIT([ICHyM], [1.0.0], [fabio.disante@gmail.com])
+AC_CONFIG_MACRO_DIRS([m4])
 LT_INIT
 AM_INIT_AUTOMAKE([foreign])
 
 # Checks for programs.
 
-AC_PROG_RANLIB
 AC_PROG_CC
 AC_PROG_FC
 
@@ -23,20 +23,20 @@ if eval "test x$NFAUTO = xno"; then
 fi
 
 AC_ARG_WITH([netcdf],
-  AC_HELP_STRING([--with-netcdf],
+  AS_HELP_STRING([--with-netcdf],
             [Path to NetCDF installation (default: NETCDF environment)]),
   [NC_PREFIX="$withval" && NCAUTO="no"], [FAKE="no"]
 )
 
 PARALLEL="1"
 AC_ARG_ENABLE(mpiserial,
-  AC_HELP_STRING([--enable-mpiserial],
+  AS_HELP_STRING([--enable-mpiserial],
                  [Use the included MPI replacement library for single processor]),
   [DONOTCHECKMPI="DONOTCHECKMPI"; PARALLEL="0"]
 )
 
 AC_ARG_ENABLE(nc4,
-  AC_HELP_STRING([--enable-nc4],
+  AS_HELP_STRING([--enable-nc4],
                  [Supply this option if you plan on using NetCDF4/HDF5 option.]),
   [NETCDF4_HDF5="1"],[NETCDF4_HDF5="0"]
 )
@@ -304,5 +304,4 @@ AC_SUBST(SYSLIBS)
 
 AC_CONFIG_HEADERS(config.h)
 AC_CONFIG_FILES([Makefile])
-AC_CONFIG_FILES([preproc/Makefile])
 AC_OUTPUT

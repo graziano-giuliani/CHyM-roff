@@ -5,7 +5,9 @@ Evaluate CHyM-roff discharge against GRDC station data.
 For every GRDC station found in GRDC_DIR:
   * the model cell is matched by position AND catchment area: among the
     routed land cells within SEARCH_KM of the station, the one whose upstream
-    area (dra + own cell area) is closest to the GRDC catchment area. The
+    area (dra + own cell area) is closest to the GRDC catchment area, with a
+    small penalty for the distance (DIST_WEIGHT per km), so that a cell on
+    another river of similar size far away is not chosen. The
     area ratio is printed in the panel title and flagged when it is poor.
   * the observations are restricted to the model period. If fewer than
     MIN_YEARS of overlap exist, the whole record is used and the panel says
@@ -44,14 +46,19 @@ import pandas as pd
 from netCDF4 import Dataset, num2date
 
 # =========================================================== settings
-MODEL_FILES = "output/med_19????????.nc"   # CHyM-roff output, daily
+MODEL_FILES = "output/med_??????????.nc"   # CHyM-roff output, daily
+FIRST_YEAR = None      # first model year used, to skip the spin-up (None: all)
 STATIC_FILE = "chym_stk.nc"                # static file used by the run
 GRDC_DIR = "GRDC"                          # GRDC ASCII and/or netCDF files
 PREFIX = "Med-CHyM"
 
 SEARCH_KM = 30.0       # search radius around the station for the model cell
+DIST_WEIGHT = 0.02     # penalty per km, in units of |log(area ratio)|
 AREA_WARN = 0.25       # flag if |model area / GRDC area - 1| exceeds this
 MIN_YEARS = 3          # minimum overlap (valid months / 12) to restrict obs to model period
+                       # a shorter model run is compared with the whole GRDC
+                       # record: lower it (e.g. 0.9) to compare one year with
+                       # the same year
 NCOLS = 5
 
 # Rivers whose observed flow is strongly regulated (dams, reservoirs,
@@ -65,14 +72,15 @@ REGULATED = ("DON", "DNIEPR", "DNIEPER", "DNIPRO", "EBRO", "MARITSA",
 # catchment) of every river with at least MIN_AREA km2 inside the domain.
 # The full list of stations, with the matched model cell, is written to
 # <PREFIX>_catalogue.txt whatever is chosen here.
-STATIONS = ["CEATAL IZMAIL", "PONTELAGOSCURO", "BEAUCAIRE", "TORTOSA",
+STATIONS = ["CEATAL IZMAIL", "PONTELAGOSCURO", "TARASCON", "TORTOSA",
             "RAZDORSKAYA", "DNEPR POWER PLANT", "SVILENGRAD",
             "INOEZUEKOSACA", "KRASNODAR", "TIGHINA (BENDERY)"]
 MIN_AREA = 5000.0
 
-# Optional manual choice of the model cell (lon index, lat index), keyed by
-# GRDC number, for stations where the automatic match is wrong.
-CELL_OVERRIDE = {'SVILENGRAD' : 'MERIC KOEP' }
+# Optional manual choice of the model cell (lon index, lat index, from 0),
+# keyed by GRDC number, for stations where the automatic match is wrong:
+# e.g. {6865600: (663, 296)}. The matched cells are in <PREFIX>_catalogue.txt.
+CELL_OVERRIDE = {}
 
 # Basin totals from 'dis_sea'. Black Sea + Azov outlets are those east of
 # 27.3E and north of 40.95N except Marmara; everything else is Mediterranean
@@ -213,8 +221,8 @@ def gc_km(lat1, lon1, lat2, lon2):
 
 
 def match_cell(st, g):
-    if st["id"] in CELL_OVERRIDE:
-        i, j = CELL_OVERRIDE[st["id"]]
+    if int(st["id"]) in CELL_OVERRIDE:
+        i, j = CELL_OVERRIDE[int(st["id"])]
         return j, i, "override"
     d = gc_km(st["lat"], st["lon"], g["lat"], g["lon"])
     cand = (d <= SEARCH_KM) & g["routed"]
@@ -222,7 +230,8 @@ def match_cell(st, g):
         return None
     up = g["dra"] + g["aer"]
     if np.isfinite(st["area"]):
-        score = np.where(cand, np.abs(np.log(up / st["area"])), np.inf)
+        score = np.where(cand, np.abs(np.log(up / st["area"])) +
+                         DIST_WEIGHT * d, np.inf)
     else:                                  # no area: the largest river nearby
         score = np.where(cand, -up, np.inf)
     j, i = np.unravel_index(np.argmin(score), score.shape)
@@ -240,7 +249,8 @@ def model_series(files, cells, varname="dis"):
             if cal == 'no_leap':
                 cal = 'noleap'
             t = num2date(tv[:], tv.units, cal, only_use_cftime_datetimes=False)
-            times += [pd.Timestamp(str(x)[:19]) for x in t]
+            # daily means are stamped at mid-day: index them by their date
+            times += [pd.Timestamp(str(x)[:19]).normalize() for x in t]
             v = d[varname]
             for (j, i) in cells:
                 data[(j, i)].append(np.ma.filled(v[:, j, i].astype(float), np.nan))
@@ -268,7 +278,7 @@ def sea_totals(files, bs_mask, med_mask):
                 x = np.ma.filled(v[k].astype(float), 0.0)
                 bs.append(x[bs_mask].sum())
                 med.append(x[med_mask].sum())
-                times.append(pd.Timestamp(str(t[k])[:19]))
+                times.append(pd.Timestamp(str(t[k])[:19]).normalize())
     idx = pd.DatetimeIndex(times)
     return pd.DataFrame({"Mediterranean": med, "Black Sea": bs}, index=idx).sort_index()
 
@@ -292,7 +302,9 @@ def kge(sim, obs):
 
 # =========================================================== main
 def main():
-    files = sorted(glob.glob(MODEL_FILES))
+    files = sorted(f for f in glob.glob(MODEL_FILES)
+                   if FIRST_YEAR is None or
+                   int(os.path.basename(f).rsplit("_", 1)[1][:4]) >= FIRST_YEAR)
     if not files:
         sys.exit(f"no model files match {MODEL_FILES}")
     with Dataset(STATIC_FILE) as d:
@@ -316,12 +328,12 @@ def main():
         inside.append(st)
     with open(f"{PREFIX}_catalogue.txt", "w") as f:
         f.write("# grdc_id | river | station | lat | lon | GRDC area | model area "
-                "| ratio | first | last | valid months\n")
+                "| ratio | model i j | first | last | valid months\n")
         for st in sorted(inside, key=lambda s: (s["river"], -np.nan_to_num(s["area"]))):
             mo = st["monthly"].dropna()
             f.write(f"{st['id']} | {st['river']} | {st['station']} | {st['lat']:.3f} | "
                     f"{st['lon']:.3f} | {st['area']:.0f} | {st['marea']:.0f} | "
-                    f"{st['marea'] / st['area']:.2f} | "
+                    f"{st['marea'] / st['area']:.2f} | {st['i']} {st['j']} | "
                     f"{mo.index[0]:%Y-%m} | {mo.index[-1]:%Y-%m} | {len(mo)}\n"
                     if len(mo) else f"{st['id']} | {st['river']} | {st['station']} | no data\n")
     print(f"{len(stations)} GRDC stations read, {len(inside)} inside the model "

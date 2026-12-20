@@ -30,3 +30,61 @@
 *.exe
 *.out
 *.app
+
+# ---------------------------------------------------------------------
+# Autotools generated files (rebuild with: autoreconf -f -i)
+/Makefile
+/Makefile.in
+/aclocal.m4
+/autom4te.cache/
+/compile
+/config.guess
+/config.h
+/config.h.in
+/config.h.in~
+/config.log
+/config.status
+/config.sub
+/configure
+/configure~
+/depcomp
+/install-sh
+/libtool
+/ltmain.sh
+/missing
+/stamp-h1
+/m4
+.deps/
+.libs/
+
+# Build products
+/bin/
+/chymroff
+
+# Python
+__pycache__/
+*.pyc
+
+# Input data (downloaded by the user, see README.md): HydroSHEDS,
+# HydroBASINS, land use, GDW, GRDC (not redistributable), runoff
+/grid/basins/
+/grid/gbogegeo/
+/grid/hydrosheds/
+/grid/rivers/
+/run/GDW/
+/run/GRDC/
+/run/input/
+/run/output/
+
+# netCDF files: static files, model input, output and restart files
+*.nc
+*.nc4
+
+# Files written by the plotting and calibration scripts
+/run/*.txt
+/run/*_catalogue.txt
+/run/*_stations.txt
+/run/*_climatology.png
+/run/*_timeseries.png
+/calibration/*_pairs.txt
+/calibration/*_travel_time.png

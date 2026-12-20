@@ -1,8 +1,10 @@
 &iniparam
- convfac = 1.0,           ! conversion factor from input data units to m/s
-                          ! ERA5 output is m/h (averaged over day) so:
-                          ! mm/h = mm/s * 3600s/h -> 1/3600
-                          ! CORDEX output is mm/s so convfac is 1.0
+ convfac = 1.0,           ! conversion factor from input data units to mm/s
+                          ! (kg m-2 s-1). 1.0 for the CORDEX output and for
+                          ! the files created by era5_runoff.py.
+                          ! Original ERA5 hourly data in m/h: 1000/3600
+ hillslope_k = 1.5,       ! days: residence time of the hillslope store
+                          ! (0 = runoff straight into the rivers)
  mouthsep = 25.0,         ! km: river mouths closer than this are merged
  resfill = 0.5,           ! initial filling fraction of empty active reservoirs
  efficiency = 1.0,        ! maximum efficiency in transfer
@@ -39,4 +41,19 @@
  sdate = 1990010100, ! Start date in YYYYMMDDHH
  edate = 1994010100, ! Final date in YYYYMMDDHH
  calendar = 'noleap',
+/
+
+! Optional: global attributes of the output files (CORDEX style).
+! Empty entries are not written.
+&metadata
+ institution = 'Abdus Salam International Centre for Theoretical Physics, Trieste, Italy',
+ institute_id = 'ICTP',
+ contact = ' ',
+ project_id = 'CORDEX',
+ domain = 'MED-12',
+ driving_model_id = ' ',
+ driving_experiment_name = ' ',
+ experiment_id = ' ',
+ references = ' ',
+ comment = ' ',
 /

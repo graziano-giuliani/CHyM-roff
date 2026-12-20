@@ -6,7 +6,11 @@ module mod_param
   integer, parameter :: ocean = 15
   integer, parameter :: lake = 14
 
-  real :: convfac = 1.0/3600.0
+  ! Conversion factor of the input runoff to mm/s (kg m-2 s-1):
+  ! 1.0 for CORDEX, 1000/3600 for the original ERA5 data in m/h
+  real :: convfac = 1.0
+  ! fill value of the output fields, as in CORDEX
+  real, parameter :: fillvalue = 1.0e20
   integer :: iostep , irstep , iqstep, ivar , rvar , qvar
   integer :: nlc,nbc,nlon,nlat
   integer :: inirun,step,yday,time,oldyear, ical
@@ -17,6 +21,18 @@ module mod_param
   ! Reservoir table (empty: no reservoirs) and initial filling (fraction of
   ! capacity) of active reservoirs found empty at start
   character(len=256) :: tdnres = ' '
+  ! Global attributes of the output files (namelist metadata, optional)
+  character(len=256) :: title = 'CHyM-roff river discharge'
+  character(len=256) :: institution = ' '
+  character(len=256) :: institute_id = ' '
+  character(len=256) :: contact = ' '
+  character(len=256) :: project_id = ' '
+  character(len=256) :: domain = ' '
+  character(len=256) :: driving_model_id = ' '
+  character(len=256) :: driving_experiment_name = ' '
+  character(len=256) :: experiment_id = ' '
+  character(len=256) :: references = ' '
+  character(len=512) :: comment = ' '
   real :: resfill = 0.5
   character(len=32) :: calendar
   character(len=256) :: filename,filenamerst,filenameqmax
@@ -39,6 +55,11 @@ module mod_param
   ! Minimum distance (km) between river outlets: river mouths closer than
   ! this are aggregated into the largest outlet nearby (as in CHyM_cpl).
   real :: mouthsep = 25.0
+  ! Residence time (days) of the hillslope linear store: the runoff of a
+  ! cell passes through it before entering the river (0 = no store).
+  ! It is the delay of the soil and the hillslopes, missing in the runoff
+  ! of the climate models (calibrated on the GRDC stations: 1.5 days).
+  real :: hillslope_k = 0.0
   real :: deltat
 
   ! area of the chym grid cells
@@ -49,7 +70,16 @@ module mod_param
   integer, allocatable :: luse(:,:)
   logical, allocatable :: farm(:,:)
   real, allocatable :: port_sub(:,:)
+  ! discharge averaged over the routing sub-steps of an input step (output)
+  real, allocatable :: pmean_sub(:,:)
+  real, allocatable :: pmeansub1d_n(:)
+  real, allocatable :: pmean1d_n(:)
+  real, allocatable :: pmean(:,:)
   real, allocatable :: h2o_sub(:,:)
+  ! water in the hillslope store (m3)
+  real, allocatable :: hsl_sub(:,:)
+  real, allocatable :: hsl(:,:)
+  real, allocatable :: hsl1d(:), hslsub1d(:), hsl1d_n(:), hslsub1d_n(:)
   real, allocatable :: bwet_sub(:,:)
   real, allocatable :: wkm1_sub(:,:)
   real, allocatable :: port(:,:)
@@ -110,6 +140,8 @@ module mod_param
   integer , dimension(3) :: chunksizes
 
 #ifdef NILE
+  ! Nile discharge to the sea (m3/s), monthly climatology of the Med-CORDEX
+  ! phase 3 protocol (Somot et al., 2023, doi:10.5281/zenodo.8210985)
   real, parameter, dimension(12) :: nile_fresh_flux = &
       [ 336,  396,  407,  399,  472,  615,  &
         634,  557,  412,  373,  372,  352]

@@ -1,0 +1,207 @@
+# Input for hydro2chym.py: CHyM static file from the HydroSHEDS 15s rasters
+output: chym_stk_med005.nc
+
+hydrosheds:
+  dir: hydrosheds/hyd_glo_dir_15s.tif   # D8 flow directions
+  acc: hydrosheds/hyd_glo_acc_15s.tif   # used only to find truncated basins
+  msk: hydrosheds/hyd_glo_msk_15s.tif   # 2: sea outlets, 3: inland sinks
+  dem: hydrosheds/hyd_glo_dem_15s.tif   # void-filled DEM: elevation, slope
+landuse: gbogegeo/gbogegeo20.tif        # GLCC Global Ecosystems
+
+# Cell edges. The resolution is given in 15" pixels: 12 -> 0.05 degrees.
+grid:
+  pixels_per_cell: 12
+  west: -7.0
+  east: 48.0
+  south: 27.0
+  north: 57.0
+
+# Only the basins which reach these seas are kept. Each sea is all the water
+# connected to the given point [longitude, latitude], up to the edges of the
+# grid and to the barriers. One point is enough for each connected sea.
+seas:
+  Mediterranean: [18.0, 35.0]
+  Marmara: [28.2, 40.75]
+  Black Sea: [34.0, 43.0]
+  Azov: [36.8, 46.0]
+
+# Barriers are boxes [west, east, south, north] where the water is cut. A thin
+# box from coast to coast is enough; it can extend over land or out of the
+# grid without any effect there. Remove the section if none is needed.
+barriers:
+  Gibraltar: [-5.62, -5.60, 35.5, 36.5]
+
+# EXAMPLE: part of an ocean. The ocean model covers the Indian Ocean with open
+# boundaries at 30S and 100E, without the Red Sea and the Persian Gulf.
+#
+# The river grid must be LARGER than the ocean domain, as it must contain the
+# whole catchments: here west to 18E for the Zambezi, north to 38N for the
+# Indus. The sea beyond the ocean model boundaries is then cut with barriers
+# along them, or rivers would discharge where there is no ocean model. No
+# barrier is needed where the river grid ends at the boundary or before it.
+#
+# grid:
+#   pixels_per_cell: 24                    # 0.1 degrees
+#   west: 18.0
+#   east: 104.0
+#   south: -36.0
+#   north: 38.0
+# seas:
+#   Indian Ocean: [75.0, -5.0]             # Arabian Sea, Bengal are connected
+# barriers:
+#   South boundary: [30.0, 110.0, -30.02, -30.0]    # from the African coast
+#   East boundary: [100.0, 100.02, -40.0, 20.0]     # across Sumatra, Malaysia
+#   Bab el Mandeb: [42.5, 44.0, 12.60, 12.62]       # closes the Red Sea
+#   Hormuz: [56.40, 56.42, 25.5, 27.5]              # closes the Persian Gulf
+#
+# To keep the Persian Gulf, remove Hormuz and move north to 41.0, so that the
+# Tigris and Euphrates are complete: the program lists the truncated basins.
+
+# River slope from the DEM. The reach around each cell is extended downstream
+# and upstream until the drop is min_drop (m) or the length max_length (km).
+# The errors of the DEM are some metres: on the large rivers, where the drop is
+# a few cm per km, a short reach gives a flat or uphill river and a velocity
+# far too low.
+slope:
+  min_drop: 20.0
+  max_length: 400.0
+
+# Flow velocity (Manning), D = drained area in km2 (this cell included):
+#   v = sqrt(S) R^(2/3) / n         R = alpha + beta max(D, min_area)^gamma
+#   1/n = (1 - x) / (f M) + x / channel_n      x = min(D / min_area, 1)
+# M is the Manning coefficient of the land use (table below) and f the
+# hillslope_factor: the hillslopes have f M, the rivers (D >= min_area) the
+# channel roughness channel_n, and 1/n goes linearly from one to the other.
+# channel_n is calibrated with calibration/calibrate_velocity.py; it is not a
+# true Manning coefficient, as it includes the effect of the coarse grid (the
+# flood wave is faster than the water).
+velocity:
+  alpha: 0.0015
+  beta: 0.050
+  gamma: 0.3333333
+  channel_n: 0.010       # smaller: faster rivers
+  hillslope_factor: 1.6  # multiplies the table; larger: slower hillslopes
+  min_area: 100.0
+  max_velocity: 5.0     # m/s, upper limit; null for no limit
+
+# Manning coefficient M (s m-1/3) of the GLCC Global Ecosystems classes, used
+# on the hillslopes (multiplied by hillslope_factor). The classes are grouped in
+# families with the floodplain values of Chow (1959), Open-channel hydraulics,
+# Table 5-6: short grass 0.030, mature field crops 0.040, light brush and
+# trees 0.060, medium to dense brush 0.070, heavy stand of timber 0.100-0.120,
+# dense willows 0.150. Urban areas are smooth paved surfaces. Every class of
+# the map must be in the table.
+manning:
+  # open water, shores
+  14:  0.035   # Inland Water
+  15:  0.035   # Sea Water
+  73:  0.035   # Water and Island Fringe
+  74:  0.035   # Land, Water, and Shore
+  75:  0.035   # Land and Water, Rivers
+  80:  0.035   # Coastline Fringe
+  85:  0.035   # Compound Coastlines
+  100: 0.035   # Inland water
+  # bare ground, rock, ice, dunes
+  8:   0.030   # Bare Desert
+  11:  0.030   # Semi Desert
+  12:  0.030   # Glacier Ice
+  49:  0.030   # Volcanic Rock
+  50:  0.030   # Sand Desert
+  53:  0.030   # Barren Tundra
+  69:  0.030   # Polar and Alpine Desert
+  70:  0.030   # Glacier Rock
+  71:  0.030   # Salt Playas
+  81:  0.030   # Beaches and Dunes
+  82:  0.030   # Sparse Dunes and Ridges
+  83:  0.030   # Bare Coastal Dunes
+  84:  0.030   # Residual Dunes and Beaches
+  86:  0.030   # Rocky Cliffs and Slopes
+  # urban, paved
+  1:   0.015   # Urban
+  # short grass, tundra
+  2:   0.030   # Low Sparse Grassland
+  9:   0.030   # Upland Tundra
+  42:  0.030   # Cold Grassland
+  87:  0.030   # Sandy Grassland and Shrubs
+  # sparse desert shrubs
+  51:  0.035   # Semi Desert Shrubs
+  52:  0.035   # Semi Desert Sage
+  # crops and towns
+  30:  0.035   # Cool Crops and Towns
+  31:  0.035   # Crops and Town
+  # field crops
+  10:  0.040   # Irrigated Grassland
+  35:  0.040   # Corn and Beans Cropland
+  36:  0.040   # Rice Paddy and Field
+  37:  0.040   # Hot Irrigated Cropland
+  38:  0.040   # Cool Irrigated Cropland
+  39:  0.040   # Cold Irrigated Cropland
+  76:  0.040   # Crop and Water Mixtures
+  92:  0.040   # Broadleaf Crops
+  93:  0.040   # Grass Crops
+  # grass and shrubs
+  7:   0.050   # Tall Grasses and Shrubs
+  40:  0.050   # Cool Grasses and Shrubs
+  41:  0.050   # Hot and Mild Grasses And Shrubs
+  63:  0.050   # Wooded Tundra
+  64:  0.050   # Heath Scrub
+  94:  0.050   # Crops, Grass, Shrubs
+  # scrub
+  16:  0.070   # Shrub Evergreen
+  17:  0.070   # Shrub Deciduous
+  46:  0.070   # Mediterranean Scrub
+  47:  0.070   # Dry Woody Scrub
+  59:  0.070   # Succulent and Thorn Scrub
+  # fields and woods, savanna
+  43:  0.080   # Savanna (woods)
+  55:  0.080   # Cool Fields and Woods
+  58:  0.080   # Fields and Woody Savanna
+  # herbaceous wetlands
+  44:  0.080   # Mire, Bog, Fen
+  45:  0.080   # Marsh Wetland
+  65:  0.080   # Coastal Wetland - Nw
+  66:  0.080   # Coastal Wetland - Ne
+  67:  0.080   # Coastal Wetland - Se
+  68:  0.080   # Coastal Wetland - Sw
+  # forest and field, tree crops
+  18:  0.100   # Mixed Forest and Field
+  19:  0.100   # Evergreen Forest and Fields
+  56:  0.100   # Forest and Field
+  57:  0.100   # Cool Forest and Field
+  91:  0.100   # Woody Savanna
+  95:  0.100   # Evergreen Tree Crop
+  96:  0.100   # Deciduous Tree Crop
+  # open and dry woods
+  32:  0.120   # Dry Tropical Woods
+  34:  0.120   # Tropical Degraded Forest
+  48:  0.120   # Dry Evergreen Woods
+  60:  0.120   # Small Leaf Mixed Woods
+  61:  0.120   # Deciduous and Mixed Boreal Forest
+  # wooded wetlands, mangrove
+  13:  0.120   # Wooded Wet Swamp
+  72:  0.120   # Mangrove
+  # forest
+  3:   0.150   # Coniferous Forest
+  4:   0.150   # Deciduous Conifer Forest
+  5:   0.150   # Deciduous Broadleaf Forest
+  6:   0.150   # Evergreen Broadleaf Forests
+  20:  0.150   # Cool Rain Forest
+  21:  0.150   # Conifer Boreal Forest
+  22:  0.150   # Cool Conifer Forest
+  23:  0.150   # Cool Mixed Forest
+  24:  0.150   # Mixed Forest
+  25:  0.150   # Cool Broadleaf Forest
+  26:  0.150   # Deciduous Broadleaf Forest
+  27:  0.150   # Conifer Forest
+  54:  0.150   # Cool Southern Hemisphere Mixed Forests
+  62:  0.150   # Narrow Conifers
+  77:  0.150   # Southern Hemisphere Conifers
+  78:  0.150   # Southern Hemisphere Mixed Forest
+  79:  0.150   # Wet Sclerophylic Forest
+  89:  0.150   # Moist Eucalyptus
+  90:  0.150   # Rain Green Tropical Forest
+  # dense tropical forest, bamboo
+  28:  0.200   # Montane Tropical Forests
+  29:  0.200   # Seasonal Tropical Forest
+  33:  0.200   # Tropical Rainforest
+  88:  0.200   # Bamboo

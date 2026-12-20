@@ -27,7 +27,7 @@ module mod_model
       integer :: i,j,ii,jj,idir
       logical :: owned
       integer,save :: i1,i2,j1,j2
-      real :: rainload,dm
+      real :: rainload,dm,hfac
 
       if (first) then
          first=.false.
@@ -90,6 +90,10 @@ module mod_model
       end do
       call exchange_bdy(wkm1_sub(jde1gb:jde2gb,ide1gb:ide2gb),2,jde1,   &
            jde2,ide1,ide2,jde1gb,jde2gb,ide1gb,ide2gb)
+      ! fraction of the hillslope store released in a step (exact for a
+      ! linear store)
+      hfac = 1.0
+      if ( hillslope_k > 0.0 ) hfac = 1.0 - exp(-deltat/(hillslope_k*86400.0))
       do i = i1, i2
         do j = j1, j2
           idir = fmap(j,i)
@@ -98,8 +102,14 @@ module mod_model
              rainload = chym_area(j,i)*1.0e+06*(chym_runoff(j,i))*deltat
              owned = ( j >= jde1 .and. j <= jde2 .and. &
                        i >= ide1 .and. i <= ide2 )
-             h2o_sub(j,i) = h2o_sub(j,i) + wkm1_sub(j,i) + rainload
              if ( owned ) qin = qin + rainload
+             if ( hillslope_k > 0.0 ) then
+               ! The runoff goes through the hillslope store first
+               hsl_sub(j,i) = hsl_sub(j,i) + rainload
+               rainload = hfac * hsl_sub(j,i)
+               hsl_sub(j,i) = hsl_sub(j,i) - rainload
+             end if
+             h2o_sub(j,i) = h2o_sub(j,i) + wkm1_sub(j,i) + rainload
              if ( h2o_sub(j,i) < 0.0 ) then
                if ( owned ) qmin = qmin - h2o_sub(j,i)
                h2o_sub(j,i) = 0.0

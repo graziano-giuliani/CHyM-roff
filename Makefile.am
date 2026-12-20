@@ -17,8 +17,6 @@
 #
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
-SUBDIRS = preproc
-
 if CHYM_PARALLEL
 rcsuffix = MPI
 else
@@ -26,6 +24,8 @@ rcsuffix = Serial
 endif
 
 ## FCFLAGS += -I. `nf-config --fflags`
+ACLOCAL_AMFLAGS = -I m4
+
 FCFLAGS += -I. $(NC_INCLUDES)
 
 bin_PROGRAMS = chymroff
