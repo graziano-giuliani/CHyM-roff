@@ -11,16 +11,20 @@ All the settings are in the file **hydro2chym.yaml**.
 
 ## Quick start
 
-     python3 hydro2chym.py hydro2chym.yaml
+```bash
+python3 hydro2chym.py hydro2chym.yaml
+```
 
 With the settings provided, this creates the file for the Mediterranean and
 Black Sea at 0.05 degrees in less than one minute, using 6 GB of memory.
 
 ## Software
 
-Python 3 with *numpy*, *scipy*, *numba*, *netCDF4*, *rasterio* and *pyyaml*:
+Python 3 with `numpy`, `scipy`, `numba`, `netCDF4`, `rasterio` and `pyyaml`:
 
-     pip install numpy scipy numba netCDF4 rasterio pyyaml
+```bash
+pip install numpy scipy numba netCDF4 rasterio pyyaml
+```
 
 ## Input data
 
@@ -46,7 +50,7 @@ Orsova for 250 km, at -18 m for the last 300 km).
 
 ## How to set up your own domain
 
-Copy *hydro2chym.yaml* to a new file, edit it following these steps, and give
+Copy `hydro2chym.yaml` to a new file, edit it following these steps, and give
 it as argument to the program. File names in it are relative to its directory.
 
 ### 1. Files
@@ -70,7 +74,9 @@ cell centers, and must be multiples of the resolution.
 The grid must contain the **whole catchments** of the rivers, not only the
 coast. If a basin is cut, the program reports it:
 
-     TRUNCATED basin, mouth 31.44N 30.39E: 259610 of 13971510 pixels are in the grid
+```text
+TRUNCATED basin, mouth 31.44N 30.39E: 259610 of 13971510 pixels are in the grid
+```
 
 Enlarge the grid until no important river is listed. If this is not possible,
 the discharge of that river must be prescribed in CHyM: this is what is done
@@ -78,7 +84,7 @@ for the Nile above.
 
 The memory needed is about 60 bytes for each 15s pixel of the domain, whatever
 the resolution chosen: 6 GB for the Mediterranean, and some 22 GB for the Indian
-Ocean example in *hydro2chym.yaml*. The domain cannot cross the 180 degrees
+Ocean example in `hydro2chym.yaml`. The domain cannot cross the 180 degrees
 meridian.
 
 ### 3. Seas
@@ -100,11 +106,11 @@ If the ocean model covers only a **part of an ocean**, use barriers along its
 open boundaries. The river grid is in general larger than the ocean domain, to
 contain the catchments, and without barriers there would be rivers flowing
 into a sea which the ocean model does not have. A complete example for the
-Indian Ocean is in the comments of *hydro2chym.yaml*.
+Indian Ocean is in the comments of `hydro2chym.yaml`.
 
 ### 5. River slope and flow velocity
 
-The slope $S$ of a cell is measured along its river on the void-filled DEM,
+The slope $`S`$ of a cell is measured along its river on the void-filled DEM,
 over a reach extended downstream and upstream (on the main stem) until the
 drop is `min_drop` (20 m) or the length is `max_length` (400 km), in the
 `slope` section. The errors of the DEM are some metres, and on the large
@@ -113,45 +119,51 @@ give a flat or uphill river and a velocity far too low. On the steep streams
 the reach is one cell long.
 
 
-The velocity of the water leaving a cell with slope $S$ and drained area $D$
+The velocity of the water leaving a cell with slope $`S`$ and drained area $`D`$
 (in square kilometers, the cell included) is:
 
-$$v = \frac{\sqrt{S} R^{\frac{2}{3}}}{n} \qquad R = \alpha + \beta \max(D,D_{min})^{\gamma}$$
+```math
+v = \frac{\sqrt{S} R^{\frac{2}{3}}}{n} \qquad R = \alpha + \beta \max(D,D_{min})^{\gamma}
+```
 
-where the roughness $n$ is $f M$ on the hillslopes, with $M$ the Manning
-coefficient of the land use and $f$ a factor, and the channel roughness $n_c$
-in the rivers, the same everywhere; $1/n$ goes linearly from one to the other:
+where the roughness $`n`$ is $`f M`$ on the hillslopes, with $`M`$ the Manning
+coefficient of the land use and $`f`$ a factor, and the channel roughness $`n_c`$
+in the rivers, the same everywhere; $`1/n`$ goes linearly from one to the other:
 
-$$\frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)$$
+```math
+\frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)
+```
 
-The parameters are `alpha`, `beta`, `gamma`, `channel_n` ($n_c$),
-`hillslope_factor` ($f$) and `min_area` ($D_{min}$) under `velocity`, and the
-table of $M$ is under `manning`. The velocity is limited to `max_velocity`.
+The parameters are `alpha`, `beta`, `gamma`, `channel_n` ($`n_c`$),
+`hillslope_factor` ($`f`$) and `min_area` ($`D_{min}`$) under `velocity`, and the
+table of $`M`$ is under `manning`. The velocity is limited to `max_velocity`.
 An old configuration with `delta` in place of `channel_n` is still accepted:
-it gives $n_c = M/\delta$, which depends on the land use of the river cell.
+it gives $`n_c = M/\delta`$, which depends on the land use of the river cell.
 
 These are calibration parameters. The river velocity is inversely
 proportional to `channel_n`: a smaller value gives earlier and sharper
 floods, with almost no effect on the mean discharge. The value of the file,
-$n_c = 0.010$, is calibrated with the travel time of the flood waves between
+$`n_c = 0.010`$, is calibrated with the travel time of the flood waves between
 the GRDC gauging stations of the domain: the procedure, to repeat for a new
 domain, is in the [calibration](../calibration/README.md) directory. It is
 not a true Manning coefficient, as it also accounts for the flood wave being
 faster than the water and for the hydraulic radius of the formula.
 
-The table of $M$ groups the land use classes in families with the floodplain
+The table of $`M`$ groups the land use classes in families with the floodplain
 values of Chow (1959, Table 5-6): short grass 0.030, field crops 0.040, brush
 0.050-0.070, timber 0.100-0.120, dense forest 0.150; urban areas are smooth
 paved surfaces (0.015). `hillslope_factor` = 1.6 keeps the mean velocity of
 the hillslopes of the previous table. It has little effect on the timing of
-the floods, as the channel term dominates $1/n$ above a few tens of square
+the floods, as the channel term dominates $`1/n`$ above a few tens of square
 kilometres: the delay of the catchments is given by the hillslope store of
-the model (*hillslope_k* in the namelist), see the
+the model (`hillslope_k` in the namelist), see the
 [calibration](../calibration/README.md) directory.
 
 ### 6. Run and check
 
-     python3 hydro2chym.py mydomain.yaml
+```bash
+python3 hydro2chym.py mydomain.yaml
+```
 
 Look at the messages of the program:
 
@@ -162,8 +174,8 @@ Look at the messages of the program:
   square kilometers.
 * `land area`: it must be close to the HydroSHEDS one.
 
-Then look at the output file. *dra* shows the river network (use a logarithmic
-scale), *msk* the basins selected. Check the position of the mouths and the
+Then look at the output file. `dra` shows the river network (use a logarithmic
+scale), `msk` the basins selected. Check the position of the mouths and the
 drained area of the main rivers.
 
 ## Output file
@@ -184,11 +196,11 @@ drained area of the main rivers.
 
 ## Use in CHyM
 
-* For the coupled model, set the file name as `dnstt` in *chym.namelist*.
+* For the coupled model, set the file name as `dnstt` in `chym.namelist`.
 * The prescribed discharges (`NILE`, `BLACKSEA`, `AZOV`) are selected in the
   Makefile of CHyM_cpl. Remove `-DNILE` if the Nile is not in your domain.
 * The reservoirs table contains the position and drained area of the dams on
-  the model grid. It must be created again with *gdw_to_reservoirs.py* each
+  the model grid. It must be created again with `gdw_to_reservoirs.py` each
   time the grid is changed, see the
   [main README](../README.md).
 * The river grid and the ocean grid are independent, so the coastlines are

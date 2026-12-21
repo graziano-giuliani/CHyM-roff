@@ -12,7 +12,7 @@ Sante ([repository](https://github.com/fdisante/CHyM-roff)), modified by
 evaluation of the RegCM-ES1-1 ICTP coupled regional model over the
 Mediterranean basin ([MED12-ocean-mit](https://github.com/graziano-giuliani/MED12-ocean-mit)).
 The same routing, without the MPI parallelization and with the runoff coming
-from the coupler, is the *CHyM_cpl* component of RegESM.
+from the coupler, is the `CHyM_cpl` component of RegESM.
 
 Contents:
 
@@ -35,7 +35,7 @@ the soil processes are left to the land model which provides the runoff. The
 main changes made on Fabio Di Sante's version are:
 
 1. The river network and the static fields are created by a new python
-   program, *grid/hydro2chym.py*, from the HydroSHEDS hydrography (Lehner et
+   program, `grid/hydro2chym.py`, from the HydroSHEDS hydrography (Lehner et
    al., 2008) and the GLCC land use (Loveland et al., 2000). It replaces the
    Fortran *preproc* of the original CHyM, which computed the network from a
    smoothed DEM with the cellular automata method.
@@ -49,7 +49,7 @@ main changes made on Fabio Di Sante's version are:
 5. A seasonal scheme for the irrigation withdrawal.
 6. The aggregation of the river mouths into outlets for the ocean model, and
    prescribed discharges for the rivers outside the domain (the Nile).
-7. A python script, *run/era5_runoff.py*, to prepare the runoff of the ERA5
+7. A python script, `run/era5_runoff.py`, to prepare the runoff of the ERA5
    reanalysis.
 8. Configuration with Fortran namelists, CF-compliant netCDF output with
    CORDEX-like metadata, restart files, and a general revision of the code.
@@ -85,31 +85,35 @@ below). The details are in the [grid Readme](grid/Readme.md).
 
 ### Routing equations
 
-Each land cell $i$ is a linear store of water. Its volume $W_i$ (m³) changes
+Each land cell $`i`$ is a linear store of water. Its volume $`W_i`$ (m³) changes
 with the inflow from the upstream cells, the outflow to the downstream cell
-and the input from the hillslope store $H_i$:
+and the input from the hillslope store $`H_i`$:
 
-$$\frac{dW_i}{dt} = \sum_{j \to i} Q_j - Q_i + \frac{H_i}{k}$$
+```math
+\frac{dW_i}{dt} = \sum_{j \to i} Q_j - Q_i + \frac{H_i}{k}
+```
 
 The outflow is the volume per unit length of river times the flow velocity
-$v_i$:
+$`v_i`$:
 
-$$Q_i = v_i \frac{W_i}{\Delta x_i}$$
+```math
+Q_i = v_i \frac{W_i}{\Delta x_i}
+```
 
-where $\Delta x_i$ is the distance to the centre of the downstream cell. This
+where $`\Delta x_i`$ is the distance to the centre of the downstream cell. This
 is the continuity equation of the kinematic wave, discretized on the river
 network, with a velocity which depends on the cell and not on the discharge:
-every cell empties with the time scale $\Delta x_i / v_i$, and a flood wave
-takes $\sum \Delta x / v$ to travel along a river. The routing is linear,
+every cell empties with the time scale $`\Delta x_i / v_i`$, and a flood wave
+takes $`\sum \Delta x / v`$ to travel along a river. The routing is linear,
 which is what makes the calibration of the velocity and of the hillslope
 store possible without model runs (see below). The same type of scheme is
 used in other global routing models (e.g. TRIP, Oki and Sud, 1998; Arora and
 Boer, 1999).
 
 The equations are integrated with an explicit time step, a fraction of the
-time step of the runoff data: $\Delta t = 3600\,dstep/step$ s, 288 s for
-daily data and $step = 300$. The outflow of a step is limited to the volume
-of the cell. The *efficiency* parameter of the namelist multiplies the
+time step of the runoff data: $`\Delta t = 3600 \cdot \mathrm{dstep}/\mathrm{step}`$ seconds, 288 s for
+daily data and `step = 300`. The outflow of a step is limited to the volume
+of the cell. The `efficiency` parameter of the namelist multiplies the
 outflow (1 for no loss). The water leaving a cell into the sea goes to the
 outlets (see below); the water of the cells draining into an inland sink or
 out of the grid leaves the model, and is reported in the water budget.
@@ -118,51 +122,72 @@ out of the grid leaves the model, and is reported in the water budget.
 
 The velocity of the water leaving a cell follows the Manning (1891) formula:
 
-$$v = \frac{\sqrt{S}\, R^{2/3}}{n}$$
+```math
+v = \frac{\sqrt{S}\, R^{2/3}}{n}
+```
 
-with $S$ the slope along the river, $R$ the hydraulic radius (m) and $n$ the
-roughness (s m$^{-1/3}$). It is computed once, by *grid/hydro2chym.py*, and
-written in the static file (variable *alf*).
+with $`S`$ the slope along the river, $`R`$ the hydraulic radius (m) and $`n`$ the
+roughness (s m⁻¹ᐟ³). It is computed once, by `grid/hydro2chym.py`, and
+written in the static file (variable `alf`).
 
-**Hydraulic radius.** The size of a river channel grows with its discharge,
-and so with its drained area $D$ (km², the cell included), following the
+#### Hydraulic radius
+
+The size of a river channel grows with its discharge,
+and so with its drained area $`D`$ (km², the cell included), following the
 hydraulic geometry relations of Leopold and Maddock (1953). The hydraulic
 radius is:
 
-$$R = \alpha + \beta \max(D, D_{min})^{\gamma}$$
+```math
+R = \alpha + \beta \max(D, D_{min})^{\gamma}
+```
 
-with $\alpha = 0.0015$ m, $\beta = 0.05$, $\gamma = 1/3$ and
-$D_{min} = 100$ km². The exponent 1/3, close to the depth exponent of the
+with $`\alpha = 0.0015`$ m, $`\beta = 0.05`$, $`\gamma = 1/3`$ and
+$`D_{min} = 100`$ km². The exponent 1/3, close to the depth exponent of the
 hydraulic geometry (about 0.4 of the discharge, which is about proportional
 to the area), was confirmed by the calibration (best value 0.32).
 
-**Roughness.** The water of a cell with a small drained area flows on the
+#### Roughness
+
+The water of a cell with a small drained area flows on the
 hillslopes and in the small streams, whose roughness is that of the land
 cover; the water of a cell with a large drained area flows in a river
 channel. The roughness goes from one to the other with the drained area:
 
-$$\frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)$$
+```math
+\frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)
+```
 
-where $M$ is the Manning coefficient of the land use of the cell, $f = 1.6$
-a factor, and $n_c = 0.010$ the channel roughness, the same for all the
-rivers. $n_c$ is calibrated with the travel time of the flood waves between
+where $`M`$ is the Manning coefficient of the land use of the cell, $`f = 1.6`$
+a factor, and $`n_c = 0.010`$ the channel roughness, the same for all the
+rivers. $`n_c`$ is calibrated with the travel time of the flood waves between
 gauging stations (see below). It is lower than the roughness of a real
 channel (0.025–0.040; Chow, 1959), as it also includes the effect of the
 coarse grid: the flood wave is faster than the water, and the hydraulic
 radius of the formula is that of the mean, not of the flood, discharge.
 
-**Manning coefficients of the land use.** The 100 classes of the GLCC Global
+#### Manning coefficients of the land use
+
+The 100 classes of the GLCC Global
 Ecosystems legend (Loveland et al., 2000) are grouped in 16 families, each
-with the floodplain value of Chow (1959, Table 5-6): open water and shores
-0.035, bare ground 0.030, urban areas 0.015 (paved surfaces), short grass
-0.030, sparse desert shrubs 0.035, crops and towns 0.035, field crops 0.040,
-grass and shrubs 0.050, scrub 0.070, fields and woods, savanna 0.080,
-herbaceous wetlands 0.080, forest and tree crops 0.100, open and dry woods
-0.120, wooded wetlands 0.120, forest 0.150, dense tropical forest and bamboo
-0.200. The factor $f = 1.6$ keeps the mean hillslope velocity of the
+with the floodplain value of Chow (1959, Table 5-6):
+
+| Family | $`M`$ | Family | $`M`$ |
+|---|---|---|---|
+| urban areas (paved surfaces) | 0.015 | scrub | 0.070 |
+| bare ground | 0.030 | fields and woods, savanna | 0.080 |
+| short grass | 0.030 | herbaceous wetlands | 0.080 |
+| open water and shores | 0.035 | forest and tree crops | 0.100 |
+| sparse desert shrubs | 0.035 | open and dry woods | 0.120 |
+| crops and towns | 0.035 | wooded wetlands | 0.120 |
+| field crops | 0.040 | forest | 0.150 |
+| grass and shrubs | 0.050 | dense tropical forest and bamboo | 0.200 |
+
+The factor $`f = 1.6`$ keeps the mean hillslope velocity of the
 previous table, which was taken from the HEC-RAS Hydraulic Reference Manual.
 
-**Slope.** The slope is measured along the river on the HydroSHEDS
+#### Slope
+
+The slope is measured along the river on the HydroSHEDS
 void-filled DEM at 15", made monotone along the flow. On the large rivers
 of the plains the drop is a few centimetres per kilometre, while the errors
 of the DEM are some metres: the slope of a single cell would be flat or
@@ -170,14 +195,16 @@ uphill, and the velocity far too low. The slope of a cell is therefore
 measured over a reach, extended downstream and upstream along the main stem
 (the upstream branch with the largest area), until the drop is at least 20 m
 or the length 400 km. On the steep streams the reach is one cell long. The
-minimum slope is $10^{-5}$. The conditioned DEM of HydroSHEDS is not used:
+minimum slope is $`10^{-5}`$. The conditioned DEM of HydroSHEDS is not used:
 its river beds are carved in flat steps, hundreds of kilometres long on the
 large rivers.
 
-**Limit.** The velocity is limited to 5 m/s, which affects 7% of the cells,
+#### Limit
+
+The velocity is limited to 5 m/s, which affects 7% of the cells,
 mostly on the steep streams of the mountains.
 
-All these parameters are in the file *grid/hydro2chym.yaml*.
+All these parameters are in the file `grid/hydro2chym.yaml`.
 
 ### Hillslope store
 
@@ -186,47 +213,51 @@ is produced, while the real catchments answer later, through the soil, the
 interflow and the hillslopes: at the GRDC stations the model discharge was
 about one day early whatever the size of the catchment, and its daily
 correlation with the observations low. A larger hillslope roughness cannot
-give this delay with physical values. The runoff $r$ (m/s) of a cell of area
-$A$ therefore goes first through a linear store $H$ (m³):
+give this delay with physical values. The runoff $`r`$ (m/s) of a cell of area
+$`A`$ therefore goes first through a linear store $`H`$ (m³):
 
-$$\frac{dH}{dt} = r A - \frac{H}{k}$$
+```math
+\frac{dH}{dt} = r A - \frac{H}{k}
+```
 
 whose outflow enters the river store of the same cell. The residence time
-$k$ is the namelist parameter *hillslope_k*, in days; 0 removes the store
+$`k`$ is the namelist parameter `hillslope_k`, in days; 0 removes the store
 (the runoff enters the river directly). It is integrated exactly for a
-constant input over the time step. The value $k = 1.5$ days is calibrated
+constant input over the time step. The value $`k = 1.5`$ days is calibrated
 with the GRDC stations (see below). The store is a single linear reservoir,
 the simplest conceptual model of the catchment response (Nash, 1957).
 
 ### Outlets and prescribed discharges
 
 The discharge of all the river mouths is collected at outlets for the ocean
-model. River mouths closer than *mouthsep* (25 km) are aggregated: the
+model. River mouths closer than `mouthsep` (25 km) are aggregated: the
 largest mouths become outlets first, and every other mouth sends its water to
-the nearest one. The outlets are at least *mouthsep* apart, so that the
-coupler of RegESM keeps them all. The output variable *dis_sea* is the mean
+the nearest one. The outlets are at least `mouthsep` apart, so that the
+coupler of RegESM keeps them all. The output variable `dis_sea` is the mean
 discharge of each outlet over the input time step.
 
 The Nile basin cannot be in the grid. Its discharge is prescribed, from a
 monthly climatology of the discharge to the sea of the Med-CORDEX phase 3
 protocol (Somot et al., 2023, section 3.10, the same as in phase 2): 336 to
 634 m³/s, with an annual mean of 444 m³/s (14 km³/yr) after Nixon (2003) and
-the FAO data, interpolated daily (the values are in *mod_param.F90*), split equally between the Damietta and
+the FAO data, interpolated daily (the values are in `mod_param.F90`), split equally between the Damietta and
 Rosetta branches. It is selected at compile time (`-DNILE`).
 
 ### Irrigation (optional)
 
 The withdrawal of water for irrigation is represented on the cells of the
-crop classes listed in the namelist (*nfarm*, *ifarm*; the GLCC classes
+crop classes listed in the namelist (`nfarm`, `ifarm`; the GLCC classes
 30, 31, 35–39, 76 and 92–96 are the crops). In each time step a fraction
-$r_m/\Delta t$ of the water of the cell is not transmitted downstream, and a
-fraction $r_l r_m/\Delta t$ of it is lost to evaporation:
+$`r_m/\Delta t`$ of the water of the cell is not transmitted downstream, and a
+fraction $`r_l r_m/\Delta t`$ of it is lost to evaporation:
 
-$$Q_i = \left(1 - \frac{r_m}{\Delta t}\right) v_i \frac{W_i}{\Delta x_i}
-\qquad W_i \leftarrow \left(1 - \frac{r_l\,r_m}{\Delta t}\right) W_i$$
+```math
+Q_i = \left(1 - \frac{r_m}{\Delta t}\right) v_i \frac{W_i}{\Delta x_i}
+\qquad W_i \leftarrow \left(1 - \frac{r_l\,r_m}{\Delta t}\right) W_i
+```
 
-$r_m$ changes with the calendar month (*irmonfac*) and $r_l$ is a constant
-(*irloss*). The scheme is off by default ($nfarm = 0$).
+$`r_m`$ changes with the calendar month (`irmonfac`) and $`r_l`$ is a constant
+(`irloss`). The scheme is off by default (`nfarm = 0`).
 
 ### Dams and reservoirs (optional)
 
@@ -236,21 +267,26 @@ with the upstream area of the table (see below), and the storage of that cell
 becomes the reservoir. The release follows the rule of Hanasaki et al.
 (2006) for non-irrigation reservoirs:
 
-$$r' = k_r\, \bar{i} \qquad k_r = \frac{S_0}{0.85\, C}$$
+```math
+r' = k_r\, \bar{i} \qquad k_r = \frac{S_0}{0.85\, C}
+```
 
-$$r = r' \quad \text{if } c \ge 0.5 \qquad
-r = \left(\frac{c}{0.5}\right)^2 r' + \left(1 - \left(\frac{c}{0.5}\right)^2\right) i
-\quad \text{if } c < 0.5$$
+```math
+r = \begin{cases}
+r' & c \ge 0.5 \\
+\left(\dfrac{c}{0.5}\right)^2 r' + \left[1 - \left(\dfrac{c}{0.5}\right)^2\right] i & c < 0.5
+\end{cases}
+```
 
-where $C$ is the capacity, $c = C/(\bar{i}\cdot 1\,\text{yr})$ the ratio of
-the capacity to the mean annual inflow, $\bar{i}$ the mean inflow (a one-year
-running mean), $i$ the current inflow and $S_0$ the storage at the start of
-the operational year, when $k_r$ is reset. The water above the capacity is
+where $`C`$ is the capacity, $`c = C/(\bar{i}\cdot 1\,\text{yr})`$ the ratio of
+the capacity to the mean annual inflow, $`\bar{i}`$ the mean inflow (a one-year
+running mean), $`i`$ the current inflow and $`S_0`$ the storage at the start of
+the operational year, when $`k_r`$ is reset. The water above the capacity is
 spilled. The losses are the net evaporation from the reservoir surface,
 scaled with the filling and with a fixed monthly cycle, and a constant
 consumptive use. A dam is a plain river before its first year of operation.
 The reservoirs found empty at the start (cold start, or a restart without
-them) are filled to the fraction *resfill* of their capacity. The data of the
+them) are filled to the fraction `resfill` of their capacity. The data of the
 dams are from the Global Dam Watch database (Lehner et al., 2024).
 
 ### Water budget
@@ -268,22 +304,22 @@ losses are reported separately.
 
 | Parameter | Value | Where | Origin |
 |---|---|---|---|
-| Grid resolution | 0.05° | *hydro2chym.yaml* | 12 × 15" HydroSHEDS pixels |
-| $\alpha$, $\beta$ | 0.0015 m, 0.05 | *hydro2chym.yaml* | values of the previous CHyM-roff, not recalibrated |
-| $\gamma$ | 1/3 | *hydro2chym.yaml* | hydraulic geometry (Leopold and Maddock, 1953); confirmed by the calibration (0.32) |
-| $D_{min}$ | 100 km² | *hydro2chym.yaml* | upper limit of the hillslope cells (about 5 cells) |
-| $n_c$ (*channel_n*) | 0.010 | *hydro2chym.yaml* | calibrated with the GRDC travel times (best 0.0093) |
-| $M$ (*manning*) | 0.015–0.200 | *hydro2chym.yaml* | Chow (1959), Table 5-6 |
-| $f$ (*hillslope_factor*) | 1.6 | *hydro2chym.yaml* | mean hillslope velocity of the previous table |
-| *min_drop*, *max_length* | 20 m, 400 km | *hydro2chym.yaml* | DEM errors of some metres; best travel times |
-| *max_velocity* | 5 m/s | *hydro2chym.yaml* | natural rivers rarely exceed a few m/s; 7% of the cells at the limit |
-| *hillslope_k* | 1.5 days | namelist | calibrated with the GRDC daily discharge |
-| *step* | 300 | namelist | stability: $v\,\Delta t < \Delta x$ everywhere |
-| *mouthsep* | 25 km | namelist | outlets resolved by the ocean model coupler |
-| *efficiency* | 1.0 | namelist | no loss in the transfer |
-| *irmonfac*, *irloss* | see namelist | namelist | off by default |
-| *resfill* | 0.5 | namelist | initial filling of the empty reservoirs |
-| *convfac* | 1.0 | namelist | runoff in mm/s (kg m⁻² s⁻¹); 1000/3600 for ERA5 in m/h |
+| Grid resolution | 0.05° | `hydro2chym.yaml` | 12 × 15" HydroSHEDS pixels |
+| $`\alpha`$, $`\beta`$ | 0.0015 m, 0.05 | `hydro2chym.yaml` | values of the previous CHyM-roff, not recalibrated |
+| $`\gamma`$ | 1/3 | `hydro2chym.yaml` | hydraulic geometry (Leopold and Maddock, 1953); confirmed by the calibration (0.32) |
+| $`D_{min}`$ | 100 km² | `hydro2chym.yaml` | upper limit of the hillslope cells (about 5 cells) |
+| $`n_c`$ (`channel_n`) | 0.010 | `hydro2chym.yaml` | calibrated with the GRDC travel times (best 0.0093) |
+| $`M`$ (`manning`) | 0.015–0.200 | `hydro2chym.yaml` | Chow (1959), Table 5-6 |
+| $`f`$ (`hillslope_factor`) | 1.6 | `hydro2chym.yaml` | mean hillslope velocity of the previous table |
+| `min_drop`, `max_length` | 20 m, 400 km | `hydro2chym.yaml` | DEM errors of some metres; best travel times |
+| `max_velocity` | 5 m/s | `hydro2chym.yaml` | natural rivers rarely exceed a few m/s; 7% of the cells at the limit |
+| `hillslope_k` | 1.5 days | namelist | calibrated with the GRDC daily discharge |
+| `step` | 300 | namelist | stability: $`v\,\Delta t < \Delta x`$ everywhere |
+| `mouthsep` | 25 km | namelist | outlets resolved by the ocean model coupler |
+| `efficiency` | 1.0 | namelist | no loss in the transfer |
+| `irmonfac`, `irloss` | see namelist | namelist | off by default |
+| `resfill` | 0.5 | namelist | initial filling of the empty reservoirs |
+| `convfac` | 1.0 | namelist | runoff in mm/s (kg m⁻² s⁻¹); 1000/3600 for ERA5 in m/h |
 
 ### Datasets
 
@@ -291,7 +327,7 @@ losses are reported separately.
 |---|---|---|
 | HydroSHEDS v1, 15" flow directions, accumulation, mask, void-filled DEM | river network, drained area, slope | Lehner et al. (2008), https://www.hydrosheds.org |
 | GLCC v2, Global Ecosystems legend, 30" | land use, hillslope roughness | Loveland et al. (2000), [doi:10.5066/F7GB230D](https://doi.org/10.5066/F7GB230D) |
-| GRDC daily discharge | calibration of $n_c$ and $k$, evaluation | Global Runoff Data Centre, https://portal.grdc.bafg.de |
+| GRDC daily discharge | calibration of $`n_c`$ and $`k`$, evaluation | Global Runoff Data Centre, https://portal.grdc.bafg.de |
 | Global Dam Watch v1.0 | dams and reservoirs | Lehner et al. (2024) |
 | ERA5 daily runoff | test and calibration runs | Hersbach et al. (2020) |
 | Med-CORDEX phase 3 protocol | Nile discharge climatology | Somot et al. (2023) |
@@ -305,22 +341,26 @@ for the Mediterranean and Black Sea with the GRDC daily discharge, by two
 programs in the [calibration](calibration/README.md) directory, where the
 method and the choices are described.
 
-**Channel roughness.** *calibration/calibrate_velocity.py* measures the
+### Channel roughness
+
+`calibration/calibrate_velocity.py` measures the
 travel time of the flood waves between pairs of gauging stations along the
 same river (the lag of the largest correlation of the daily discharge) and
-compares it with $\sum \Delta x / v$ along the model network. It needs no
+compares it with $`\sum \Delta x / v`$ along the model network. It needs no
 model run and no runoff data. With 235 pairs on 14 rivers the travel time
 error is 0.43 days (0.45 on the rivers left out of the fit), against 2.2
 days with the previous velocity formula and slope. On the Danube, from
 Achleiten to the delta, the model travel time went from 49 days to 16, as
 observed; the sum over all the Danube pairs is 357 days against 359.
 
-**Hillslope store.** *calibration/calibrate_hillslope.py* uses a run without
+### Residence time of the hillslope store
+
+`calibration/calibrate_hillslope.py` uses a run without
 the store: the routing is linear, so a store on every cell is the same as one
-store applied to the discharge of the run, and any $k$ is tested without new
+store applied to the discharge of the run, and any $`k`$ is tested without new
 runs. With 182 stations and the ERA5 runoff of 1991:
 
-| $k$ (days) | daily correlation | lag of the model (days) | monthly KGE |
+| $`k`$ (days) | daily correlation | lag of the model (days) | monthly KGE |
 |---|---|---|---|
 | 0 | 0.59 | -1.08 | 0.48 |
 | 1.0 | 0.67 | -0.44 | 0.48 |
@@ -332,7 +372,9 @@ runs. With 182 stations and the ERA5 runoff of 1991:
 The small catchments prefer a shorter, the medium ones a longer residence
 time.
 
-**Confirmation run.** A 1990-1991 run with the ERA5 runoff, compared with
+### Confirmation run
+
+A 1990-1991 run with the ERA5 runoff, compared with
 the GRDC stations above 1000 km² in 1991 (medians):
 
 | Configuration | daily r (catchments > 50 000 km²) | lag (days) | monthly KGE | mean model/obs |
@@ -343,10 +385,15 @@ the GRDC stations above 1000 km² in 1991 (medians):
 
 The discharge into the seas is 289 km³/yr for the Mediterranean and 428
 km³/yr for the Black Sea (286 and 438 with the 36 dams of
-*run/reservoirs_all_1km3.txt*), with the Black Sea peak in June instead of
-July (Ludwig et al., 2009: 357 and 400 km³/yr). The figures and tables are in the [plot](plot/README.md) directory.
+`run/reservoirs_all_1km3.txt`), with the Black Sea peak in June instead of
+July (Ludwig et al., 2009: 357 and 400 km³/yr). The figures and
+tables are in the [plot](plot/README.md) directory.
 
-**Remaining errors.** The Rhône is too slow, because of the chain of
+![Seasonal cycle of the discharge at the main GRDC stations, model and observations](plot/Med-CHyM_climatology.png)
+
+### Remaining errors
+
+The Rhône is too slow, because of the chain of
 run-of-river hydropower plants not in the GDW database. Daily correlations
 are limited by the runoff data: the ERA5 runoff of a catchment and the
 observed discharge have a daily correlation of about 0.5. The mean discharge
@@ -354,13 +401,15 @@ of the 1991 run is 0.93 of the observed one (median over the stations).
 
 ## Steps to run
 
-The *grid/hydro2chym.py* program pre-computes the river network and the flow velocity for every point of the domain, and the *chymroff* model is taking care of the time integration with configurable timestep, and can be run in parallel. The *chymroff* program needs as input the static file created by the first one, together with the runoff dataset interpolated on the same grid.
+The `grid/hydro2chym.py` program pre-computes the river network and the flow velocity for every point of the domain, and the `chymroff` model is taking care of the time integration with configurable timestep, and can be run in parallel. The `chymroff` program needs as input the static file created by the first one, together with the runoff dataset interpolated on the same grid.
 
 The sequence of action to obtain a successful simulation are the following.
 
 ### Download the source code from GitHub
 
-    git clone https://github.com/graziano-giuliani/CHyM-roff.git
+```bash
+git clone https://github.com/graziano-giuliani/CHyM-roff.git
+```
 
 or fork the repository if you plan to modify the code, or download a *zip* snapshot of the code.
 
@@ -368,54 +417,64 @@ or fork the repository if you plan to modify the code, or download a *zip* snaps
 
 To compile the code, the user needs NetCDF and MPI libraries. The configure script should be able to locate the required bit. The procedure to create the executable is:
 
-    autoreconf -f -i
-    ./configure
-    make install
+```bash
+autoreconf -f -i
+./configure
+make install
+```
 
-The *chymroff* binary file will be created in the *bin* directory. The *run* directory contains example namelist files.
+The `chymroff` binary file will be created in the `bin` directory. The `run` directory contains example namelist files.
 
 ### Create the static file
 
-Refer to the [Readme](grid/Readme.md) file in the *grid* directory for the input data needed and for the procedure to follow. Given the global coverage of the input data, the model can run on almost any region of the world. After editing the *hydro2chym.yaml* file for the domain:
+Refer to the [Readme](grid/Readme.md) file in the `grid` directory for the input data needed and for the procedure to follow. Given the global coverage of the input data, the model can run on almost any region of the world. After editing the `hydro2chym.yaml` file for the domain:
 
-    cd grid
-    python3 hydro2chym.py hydro2chym.yaml
+```bash
+cd grid
+python3 hydro2chym.py hydro2chym.yaml
+```
 
-It is recommended the user checks the messages of the program and the variables inside the file, to verify the consistency of the river drainage network. Link or copy the file in the *run* directory with the name used in the namelist (*tdnstk*).
+It is recommended the user checks the messages of the program and the variables inside the file, to verify the consistency of the river drainage network. Link or copy the file in the `run` directory with the name used in the namelist (`tdnstk`).
 
 ### Create the runoff dataset
 
 The user is responsible to prepare the runoff data for the CHyM-roff. The model expects:
 
-* Yearly files, with the name *PREFIX_YYYY.nc*, where the prefix is *tdninp* in the namelist
+* Yearly files, with the name `PREFIX_YYYY.nc`, where the prefix is `tdninp` in the namelist
 * The same grid of the static file, from south to north
-* A variable *mrro* or *ro*. Multiplied by the *convfac* factor in the namelist it must be in $mm/s$, i.e. $kg \ m^{-2} s^{-1}$
-* All the time steps of the year, with a frequency of *dstep* hours
+* A variable `mrro` or `ro`. Multiplied by the `convfac` factor in the namelist it must be in mm/s, i.e. kg m⁻² s⁻¹
+* All the time steps of the year, with a frequency of `dstep` hours
 
-For the ERA5 reanalysis, the script *era5_runoff.py* in the *run* directory downloads the data for the region from the [Copernicus CDS](https://cds.climate.copernicus.eu) and creates the files. For the years 1990 and 1991:
+For the ERA5 reanalysis, the script `era5_runoff.py` in the `run` directory downloads the data for the region from the [Copernicus CDS](https://cds.climate.copernicus.eu) and creates the files. For the years 1990 and 1991:
 
-    cd run
-    python3 era5_runoff.py chym_stk.nc 1990 1991 input
+```bash
+cd run
+python3 era5_runoff.py chym_stk.nc 1990 1991 input
+```
 
 For other datasets, the program [cdo](https://code.mpimet.mpg.de/projects/cdo) can be used for the interpolation.
 
 ### Calibrate the river velocity
 
-The velocity parameters of *grid/hydro2chym.yaml* are calibrated for the Mediterranean and Black Sea rivers. For a new domain, the user should check them with the daily discharge of the gauging stations of the [Global Runoff Data Centre](https://grdc.bafg.de), downloaded from the [GRDC Data Portal](https://portal.grdc.bafg.de):
+The velocity parameters of `grid/hydro2chym.yaml` are calibrated for the Mediterranean and Black Sea rivers. For a new domain, the user should check them with the daily discharge of the gauging stations of the [Global Runoff Data Centre](https://grdc.bafg.de), downloaded from the [GRDC Data Portal](https://portal.grdc.bafg.de):
 
-    cd calibration
-    python3 calibrate_velocity.py ../grid/chym_stk.nc ../grid/hydro2chym.yaml ../run/GRDC
+```bash
+cd calibration
+python3 calibrate_velocity.py ../grid/chym_stk.nc ../grid/hydro2chym.yaml ../run/GRDC
+```
 
-The program gives the value of the channel roughness $n_c$ (*channel_n*) which reproduces the observed travel time of the flood waves between the stations, without any model run. The procedure and the choices to make (stations, rivers to leave out, slope) are described in the [calibration Readme](calibration/README.md). The GRDC data must not be redistributed, and their use must be acknowledged as: *The Global Runoff Data Centre, 56068 Koblenz, Germany*.
+The program gives the value of the channel roughness $`n_c`$ (`channel_n`) which reproduces the observed travel time of the flood waves between the stations, without any model run. The procedure and the choices to make (stations, rivers to leave out, slope) are described in the [calibration Readme](calibration/README.md). The GRDC data must not be redistributed, and their use must be acknowledged as: *The Global Runoff Data Centre, 56068 Koblenz, Germany*.
 
 ### Calibrate the hillslope store
 
-The residence time of the hillslope store, *hillslope_k* in the namelist, is
+The residence time of the hillslope store, `hillslope_k` in the namelist, is
 calibrated with a run with `hillslope_k = 0`, without dams and irrigation,
 and the same GRDC data:
 
-    cd calibration
-    python3 calibrate_hillslope.py ../run/chym_stk.nc "../run/output/med_??????????.nc" ../run/GRDC --first-year 1991
+```bash
+cd calibration
+python3 calibrate_hillslope.py ../run/chym_stk.nc "../run/output/med_??????????.nc" ../run/GRDC --first-year 1991
+```
 
 The program tests a list of residence times on the discharge of the run, and
 suggests the one with the largest median daily correlation with the
@@ -423,30 +482,32 @@ observations (see the [calibration Readme](calibration/README.md)).
 
 ### Create the reservoirs table (optional)
 
-The model can simulate the effect of the large dams, with the release rule of [Hanasaki et al. (2006)](https://doi.org/10.1016/j.jhydrol.2005.11.011). The dams are listed in a text file, the *tdnres* entry in the namelist. Without it, or with a blank name, the rivers are all natural.
+The model can simulate the effect of the large dams, with the release rule of [Hanasaki et al. (2006)](https://doi.org/10.1016/j.jhydrol.2005.11.011). The dams are listed in a text file, the `tdnres` entry in the namelist. Without it, or with a blank name, the rivers are all natural.
 
 The data of the dams are from the [Global Dam Watch](https://www.globaldamwatch.org) (GDW) database, version 1.0:
 
 1. Open the [Database page](https://www.globaldamwatch.org/database) of the GDW site and follow the download link, or go directly to the [figshare repository](https://doi.org/10.6084/m9.figshare.25988293).
-2. Download the shapefile version and uncompress it in the *run/GDW* directory. Only the text file *GDW_barriers_v1_0.txt*, distributed with the shapefiles, is needed.
+2. Download the shapefile version and uncompress it in the `run/GDW` directory. Only the text file `GDW_barriers_v1_0.txt`, distributed with the shapefiles, is needed.
 
-The table is then created with the script *gdw_to_reservoirs.py*, which needs the *numpy*, *pandas* and *netCDF4* python packages:
+The table is then created with the script `gdw_to_reservoirs.py`, which needs the `numpy`, `pandas` and `netCDF4` python packages:
 
-    cd run
-    python3 gdw_to_reservoirs.py GDW/GDW_v1_0_shp/GDW_barriers_v1_0.txt chym_stk.nc reservoirs.txt
+```bash
+cd run
+python3 gdw_to_reservoirs.py GDW/GDW_v1_0_shp/GDW_barriers_v1_0.txt chym_stk.nc reservoirs.txt
+```
 
-By default all the dams with a capacity of at least $1 km^3$ are selected, if the river flows into the sea of the static file. Two options are available:
+By default all the dams with a capacity of at least 1 km³ are selected, if the river flows into the sea of the static file. Two options are available:
 
-* *--min-cap 500* changes the minimum capacity, in millions of cubic meters
-* *--only "Kiev,Kanev,Tsimliansk"* selects the dams by name, the *DAM_NAME* of GDW
+* `--min-cap 500` changes the minimum capacity, in millions of cubic meters
+* `--only "Kiev,Kanev,Tsimliansk"` selects the dams by name, the `DAM_NAME` of GDW
 
 **The table depends on the river network: it must be created again each time the static file is changed.** The model places each dam on the river cell which has the upstream area written in the table, not at its coordinates.
 
-The user must check the table. The lines starting with *#* are ignored by the model, and the script comments out the dams which need a decision:
+The user must check the table. The lines starting with `#` are ignored by the model, and the script comments out the dams which need a decision:
 
 * *CHECK CELL*: no cell within 25 km has an upstream area similar to the GDW one
-* *NO YEAR IN GDW*: the construction year is not known. Write it in the *year0* column and remove the *#* to use the dam
-* *basin, left out*: dams in the basins listed in *EXCLUDE* at the beginning of the script, the Danube by default
+* *NO YEAR IN GDW*: the construction year is not known. Write it in the `year0` column and remove the `#` to use the dam
+* *basin, left out*: dams in the basins listed in `EXCLUDE` at the beginning of the script, the Danube by default
 
 The columns of the table are:
 
@@ -457,50 +518,52 @@ The columns of the table are:
 | upa_km2 | Upstream area of the model cell | static file |
 | cap_km3, surf_km2 | Capacity and surface of the reservoir | GDW |
 | evap_mm_yr | Net evaporation from the surface | default |
-| use_m3s | Water withdrawal | default, $0$ |
+| use_m3s | Water withdrawal | default, 0 |
 | year0 | First year of operation. The cell is a natural river before | GDW |
 | opmon | First month of the operational year | default |
 | qmean_m3s | Mean inflow | GDW |
 
-The default values are rough estimates for the Mediterranean and Black Sea rivers: for other regions edit them, and the *EXCLUDE* list, at the beginning of the script.
+The default values are rough estimates for the Mediterranean and Black Sea rivers: for other regions edit them, and the `EXCLUDE` list, at the beginning of the script.
 
 The GDW database is distributed under the [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) license. If it is used, please cite:
 
 > Lehner, B., Beames, P., Mulligan, M., Zarfl, C., De Felice, L., van Soesbergen, A., Thieme, M., Garcia de Leaniz, C., Anand, M., Belletti, B., Brauman, K.A., Januchowski-Hartley, S.R., Lyon, K., Mandle, L., Mazany-Wright, N., Messager, M.L., Pavelsky, T., Pekel, J.-F., Wang, J., Wen, Q., Wishart, M., Xing, T., Yang, X., Higgins, J. (2024): The Global Dam Watch database of river barrier and reservoir information for large-scale applications. *Scientific Data*, 11, 1069. [doi:10.1038/s41597-024-03752-9](https://doi.org/10.1038/s41597-024-03752-9)
 
-### Running the *chymroff* program
+### Running the `chymroff` program
 
-The user needs to edit the namelist input file. The examples are in the *run* directory, *chymroff_era5.namelist* for the ERA5 runoff and *chymroff.namelist* for the output of a CORDEX model. The input file names and the data frequency are configurable there, together with the name of the static file.
+The user needs to edit the namelist input file. The examples are in the `run` directory, `chymroff_era5.namelist` for the ERA5 runoff and `chymroff.namelist` for the output of a CORDEX model. The input file names and the data frequency are configurable there, together with the name of the static file.
 
-The user can restart the run from a previous checkpoint file (*rst*) by changing to the value $1$ the value of the $isread$ entry.
+The user can restart the run from a previous checkpoint file (`rst`) by changing the `isread` entry of the namelist to 1.
 The restart file production and frequency is also configurable, and the output file basic naming prefixed part. The user is responsible to create the output file path if it does not already exist.
 
-The user must finally define the time integration window and calendar. Once the input is ready and the model is configured, the user can run the model in parallel in the *run* directory:
+The user must finally define the time integration window and calendar. Once the input is ready and the model is configured, the user can run the model in parallel in the `run` directory:
 
-    mpirun ../bin/chymroff chymroff.namelist
+```bash
+mpirun ../bin/chymroff chymroff.namelist
+```
 
-Similar consideration as above for the name of the namelist file. The output files will be created in the requested output path with the requested naming convention. A simple dataset which can be used to verify results is the RivDIS v1.1 available [here](https://doi.org/10.3334/ORNLDAAC/199). Example plotting script is in the run directory as *plot.py*.
+Similar consideration as above for the name of the namelist file. The output files will be created in the requested output path with the requested naming convention. A simple dataset which can be used to verify results is the RivDIS v1.1 available [here](https://doi.org/10.3334/ORNLDAAC/199). Example plotting script is in the run directory as `plot.py`.
 
 ### Output files
 
-The output is written in monthly netCDF files, *PREFIX_YYYYMMDDHH.nc*, where the first file takes the start date and the next ones the first day of each month. The files follow the CF conventions, with CORDEX-like metadata:
+The output is written in monthly netCDF files, `PREFIX_YYYYMMDDHH.nc`, where the first file takes the start date and the next ones the first day of each month. The files follow the CF conventions, with CORDEX-like metadata:
 
 | Variable | Units | Content |
 |---|---|---|
-| *dis* | m3 s-1 | discharge leaving each cell, mean over the input time step (`cell_methods = "time: mean"`); missing outside the river network |
-| *dis_sea* | m3 s-1 | mean discharge into the sea, on the outlet cells (mouths closer than *mouthsep* km are aggregated) |
-| *runoff* | m s-1 | *dis_sea* per unit area of the receiving cell (only if compiled with `-DRUNOFF`) |
-| *outlet* | m3 s-1 | weight of each outlet (mean discharge of the aggregated mouths) |
-| *areacella* | m2 | cell area |
-| *upstream_area* | km2 | area drained at the cell outlet, the cell included |
+| `dis` | m3 s-1 | discharge leaving each cell, mean over the input time step (`cell_methods = "time: mean"`); missing outside the river network |
+| `dis_sea` | m3 s-1 | mean discharge into the sea, on the outlet cells (mouths closer than `mouthsep` km are aggregated) |
+| `runoff` | m s-1 | `dis_sea` per unit area of the receiving cell (only if compiled with `-DRUNOFF`) |
+| `outlet` | m3 s-1 | weight of each outlet (mean discharge of the aggregated mouths) |
+| `areacella` | m2 | cell area |
+| `upstream_area` | km2 | area drained at the cell outlet, the cell included |
 
-The time of a record is the middle of its input step, with the bounds in *time_bnds*: a daily mean is stamped at 12:00, as in the CORDEX daily files and comparable with the GRDC daily means. A regular latitude-longitude grid has 1-D *lat* and *lon* with their bounds; any other grid 2-D ones. The fill value is 1e20.
+The time of a record is the middle of its input step, with the bounds in `time_bnds`: a daily mean is stamped at 12:00, as in the CORDEX daily files and comparable with the GRDC daily means. A regular latitude-longitude grid has 1-D `lat` and `lon` with their bounds; any other grid 2-D ones. The fill value is 1e20.
 
-The global attributes record the model, the frequency, the creation date, the static file, the reservoir table and the runoff conversion factor. The optional namelist *&metadata* adds the CORDEX ones: *institution*, *institute_id*, *contact*, *project_id*, *domain* (written as *CORDEX_domain*), *driving_model_id*, *driving_experiment_name*, *experiment_id*, *references*, *comment*. Examples are in the namelists in the *run* directory.
+The global attributes record the model, the frequency, the creation date, the static file, the reservoir table and the runoff conversion factor. The optional namelist `&metadata` adds the CORDEX ones: `institution`, `institute_id`, `contact`, `project_id`, `domain` (written as `CORDEX_domain`), `driving_model_id`, `driving_experiment_name`, `experiment_id`, `references`, `comment`. Examples are in the namelists in the `run` directory.
 
-The restart files (*_rst.nc*) keep the instantaneous state of the model at their date: the river (*h2o*, *dis*) and hillslope (*hsl*) stores and, with dams, the state of the release rule of each dam (*res_imean*, *res_iprev*, *res_kfac*, *res_release*, with the cell *res_i*, *res_j*). A restarted run gives the same results as a continuous one. The dams are matched by their cell: a dam not found in the restart file (older files, or a changed table) starts from the values of the table.
+The restart files (`_rst.nc`) keep the instantaneous state of the model at their date: the river (`h2o`, `dis`) and hillslope (`hsl`) stores and, with dams, the state of the release rule of each dam (`res_imean`, `res_iprev`, `res_kfac`, `res_release`, with the cell `res_i`, `res_j`). A restarted run gives the same results as a continuous one. The dams are matched by their cell: a dam not found in the restart file (older files, or a changed table) starts from the values of the table.
 
-The script *run/grdc_plot.py* compares the output with the daily or monthly discharge of the GRDC stations (see above): seasonal cycle, monthly series, statistics and the total discharge into the seas. The settings are at its beginning: the output files, the first year to use (to skip the spin-up), the stations to plot.
+The script `run/grdc_plot.py` compares the output with the daily or monthly discharge of the GRDC stations (see above): seasonal cycle, monthly series, statistics and the total discharge into the seas. The settings are at its beginning: the output files, the first year to use (to skip the spin-up), the stations to plot.
 
 ## References
 

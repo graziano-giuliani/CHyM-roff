@@ -1,21 +1,21 @@
 # Evaluation of CHyM-roff over the Mediterranean and Black Sea
 
 Results of the configuration described in the main [README](../README.md):
-static file *grid/chym_stk_med005.nc* (0.05°, channel roughness 0.010,
+static file `grid/chym_stk_med005.nc` (0.05°, channel roughness 0.010,
 Chow table, slope over 20 m / 400 km), hillslope store of 1.5 days, driven by
 the ERA5 daily runoff of 1990-1991. 1990 is the spin-up: the statistics are
-for 1991 only, so the monthly correlation and KGE of *grdc_plot.py*, which
+for 1991 only, so the monthly correlation and KGE of `grdc_plot.py`, which
 need more than one year, are not computed.
 
 | File | Content |
 |---|---|
-| *Med-CHyM_climatology.png*, *Med-CHyM_timeseries.png* | *run/grdc_plot.py*: seasonal cycle and monthly series at the main GRDC stations, run with the 36 dams of *run/reservoirs_all_1km3.txt* |
-| *Med-CHyM_seas.png* | discharge into the Mediterranean (286 km³/yr) and the Black Sea (438 km³/yr), against Ludwig et al. (2009) |
-| *Med-CHyM_stations.txt*, *Med-CHyM_catalogue.txt* | statistics of the plotted stations; all the GRDC stations with their model cell |
-| *Med-CHyM_nodams_\** | the same for the run without dams |
-| *Med-CHyM_daily_comparison.txt* | daily correlation, lag and monthly KGE at the GRDC stations above 1000 km², for the old static file, the new one without and with the hillslope store, and with dams |
-| *calibration_travel_time.png*, *calibration_pairs.txt* | *calibration/calibrate_velocity.py*: travel time of the flood waves between 235 pairs of stations, model against observed |
-| *calibration_hillslope.txt* | *calibration/calibrate_hillslope.py*: scores of the residence time of the hillslope store |
+| `Med-CHyM_climatology.png`, `Med-CHyM_timeseries.png` | `run/grdc_plot.py`: seasonal cycle and monthly series at the main GRDC stations, run with the 36 dams of `run/reservoirs_all_1km3.txt` |
+| `Med-CHyM_seas.png` | discharge into the Mediterranean (286 km³/yr) and the Black Sea (438 km³/yr), against Ludwig et al. (2009) |
+| `Med-CHyM_stations.txt`, `Med-CHyM_catalogue.txt` | statistics of the plotted stations; all the GRDC stations with their model cell |
+| `Med-CHyM_nodams_*` | the same for the run without dams |
+| `Med-CHyM_daily_comparison.txt` | daily correlation, lag and monthly KGE at the GRDC stations above 1000 km², for the old static file, the new one without and with the hillslope store, and with dams |
+| `calibration_travel_time.png`, `calibration_pairs.txt` | `calibration/calibrate_velocity.py`: travel time of the flood waves between 235 pairs of stations, model against observed |
+| `calibration_hillslope.txt` | `calibration/calibrate_hillslope.py`: scores of the residence time of the hillslope store |
 
 Summary at the GRDC stations (medians, 1991):
 
