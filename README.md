@@ -85,33 +85,33 @@ below). The details are in the [grid Readme](grid/Readme.md).
 
 ### Routing equations
 
-Each land cell $`i`$ is a linear store of water. Its volume $`W_i`$ (m³) changes
+Each land cell <i>i</i> is a linear store of water. Its volume <i>W<sub>i</sub></i> (m³) changes
 with the inflow from the upstream cells, the outflow to the downstream cell
-and the input from the hillslope store $`H_i`$:
+and the input from the hillslope store <i>H<sub>i</sub></i>:
 
 ```math
 \frac{dW_i}{dt} = \sum_{j \to i} Q_j - Q_i + \frac{H_i}{k}
 ```
 
 The outflow is the volume per unit length of river times the flow velocity
-$`v_i`$:
+<i>v<sub>i</sub></i>:
 
 ```math
 Q_i = v_i \frac{W_i}{\Delta x_i}
 ```
 
-where $`\Delta x_i`$ is the distance to the centre of the downstream cell. This
+where Δ<i>x<sub>i</sub></i> is the distance to the centre of the downstream cell. This
 is the continuity equation of the kinematic wave, discretized on the river
 network, with a velocity which depends on the cell and not on the discharge:
-every cell empties with the time scale $`\Delta x_i / v_i`$, and a flood wave
-takes $`\sum \Delta x / v`$ to travel along a river. The routing is linear,
+every cell empties with the time scale Δ<i>x<sub>i</sub></i> / <i>v<sub>i</sub></i>, and a flood wave
+takes Σ Δ<i>x</i> / <i>v</i> to travel along a river. The routing is linear,
 which is what makes the calibration of the velocity and of the hillslope
 store possible without model runs (see below). The same type of scheme is
 used in other global routing models (e.g. TRIP, Oki and Sud, 1998; Arora and
 Boer, 1999).
 
 The equations are integrated with an explicit time step, a fraction of the
-time step of the runoff data: $`\Delta t = 3600 \cdot \mathrm{dstep}/\mathrm{step}`$ seconds, 288 s for
+time step of the runoff data: Δ<i>t</i> = 3600 · `dstep` / `step` seconds, 288 s for
 daily data and `step = 300`. The outflow of a step is limited to the volume
 of the cell. The `efficiency` parameter of the namelist multiplies the
 outflow (1 for no loss). The water leaving a cell into the sea goes to the
@@ -126,14 +126,14 @@ The velocity of the water leaving a cell follows the Manning (1891) formula:
 v = \frac{\sqrt{S}\, R^{2/3}}{n}
 ```
 
-with $`S`$ the slope along the river, $`R`$ the hydraulic radius (m) and $`n`$ the
-roughness (s m⁻¹ᐟ³). It is computed once, by `grid/hydro2chym.py`, and
+with <i>S</i> the slope along the river, <i>R</i> the hydraulic radius (m) and <i>n</i> the
+roughness (s m<sup>−1/3</sup>). It is computed once, by `grid/hydro2chym.py`, and
 written in the static file (variable `alf`).
 
 #### Hydraulic radius
 
 The size of a river channel grows with its discharge,
-and so with its drained area $`D`$ (km², the cell included), following the
+and so with its drained area <i>D</i> (km², the cell included), following the
 hydraulic geometry relations of Leopold and Maddock (1953). The hydraulic
 radius is:
 
@@ -141,8 +141,8 @@ radius is:
 R = \alpha + \beta \max(D, D_{min})^{\gamma}
 ```
 
-with $`\alpha = 0.0015`$ m, $`\beta = 0.05`$, $`\gamma = 1/3`$ and
-$`D_{min} = 100`$ km². The exponent 1/3, close to the depth exponent of the
+with α = 0.0015 m, β = 0.05, γ = 1/3 and
+<i>D<sub>min</sub></i> = 100 km². The exponent 1/3, close to the depth exponent of the
 hydraulic geometry (about 0.4 of the discharge, which is about proportional
 to the area), was confirmed by the calibration (best value 0.32).
 
@@ -157,9 +157,9 @@ channel. The roughness goes from one to the other with the drained area:
 \frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)
 ```
 
-where $`M`$ is the Manning coefficient of the land use of the cell, $`f = 1.6`$
-a factor, and $`n_c = 0.010`$ the channel roughness, the same for all the
-rivers. $`n_c`$ is calibrated with the travel time of the flood waves between
+where <i>M</i> is the Manning coefficient of the land use of the cell, <i>f</i> = 1.6
+a factor, and <i>n<sub>c</sub></i> = 0.010 the channel roughness, the same for all the
+rivers. <i>n<sub>c</sub></i> is calibrated with the travel time of the flood waves between
 gauging stations (see below). It is lower than the roughness of a real
 channel (0.025–0.040; Chow, 1959), as it also includes the effect of the
 coarse grid: the flood wave is faster than the water, and the hydraulic
@@ -171,7 +171,7 @@ The 100 classes of the GLCC Global
 Ecosystems legend (Loveland et al., 2000) are grouped in 16 families, each
 with the floodplain value of Chow (1959, Table 5-6):
 
-| Family | $`M`$ | Family | $`M`$ |
+| Family | <i>M</i> | Family | <i>M</i> |
 |---|---|---|---|
 | urban areas (paved surfaces) | 0.015 | scrub | 0.070 |
 | bare ground | 0.030 | fields and woods, savanna | 0.080 |
@@ -182,7 +182,7 @@ with the floodplain value of Chow (1959, Table 5-6):
 | field crops | 0.040 | forest | 0.150 |
 | grass and shrubs | 0.050 | dense tropical forest and bamboo | 0.200 |
 
-The factor $`f = 1.6`$ keeps the mean hillslope velocity of the
+The factor <i>f</i> = 1.6 keeps the mean hillslope velocity of the
 previous table, which was taken from the HEC-RAS Hydraulic Reference Manual.
 
 #### Slope
@@ -195,7 +195,7 @@ uphill, and the velocity far too low. The slope of a cell is therefore
 measured over a reach, extended downstream and upstream along the main stem
 (the upstream branch with the largest area), until the drop is at least 20 m
 or the length 400 km. On the steep streams the reach is one cell long. The
-minimum slope is $`10^{-5}`$. The conditioned DEM of HydroSHEDS is not used:
+minimum slope is 10<sup>−5</sup>. The conditioned DEM of HydroSHEDS is not used:
 its river beds are carved in flat steps, hundreds of kilometres long on the
 large rivers.
 
@@ -213,17 +213,17 @@ is produced, while the real catchments answer later, through the soil, the
 interflow and the hillslopes: at the GRDC stations the model discharge was
 about one day early whatever the size of the catchment, and its daily
 correlation with the observations low. A larger hillslope roughness cannot
-give this delay with physical values. The runoff $`r`$ (m/s) of a cell of area
-$`A`$ therefore goes first through a linear store $`H`$ (m³):
+give this delay with physical values. The runoff <i>r</i> (m/s) of a cell of area
+<i>A</i> therefore goes first through a linear store <i>H</i> (m³):
 
 ```math
 \frac{dH}{dt} = r A - \frac{H}{k}
 ```
 
 whose outflow enters the river store of the same cell. The residence time
-$`k`$ is the namelist parameter `hillslope_k`, in days; 0 removes the store
+<i>k</i> is the namelist parameter `hillslope_k`, in days; 0 removes the store
 (the runoff enters the river directly). It is integrated exactly for a
-constant input over the time step. The value $`k = 1.5`$ days is calibrated
+constant input over the time step. The value <i>k</i> = 1.5 days is calibrated
 with the GRDC stations (see below). The store is a single linear reservoir,
 the simplest conceptual model of the catchment response (Nash, 1957).
 
@@ -248,15 +248,15 @@ Rosetta branches. It is selected at compile time (`-DNILE`).
 The withdrawal of water for irrigation is represented on the cells of the
 crop classes listed in the namelist (`nfarm`, `ifarm`; the GLCC classes
 30, 31, 35–39, 76 and 92–96 are the crops). In each time step a fraction
-$`r_m/\Delta t`$ of the water of the cell is not transmitted downstream, and a
-fraction $`r_l r_m/\Delta t`$ of it is lost to evaporation:
+<i>r<sub>m</sub></i>/Δ<i>t</i> of the water of the cell is not transmitted downstream, and a
+fraction <i>r<sub>l</sub></i>&nbsp;<i>r<sub>m</sub></i>/Δ<i>t</i> of it is lost to evaporation:
 
 ```math
 Q_i = \left(1 - \frac{r_m}{\Delta t}\right) v_i \frac{W_i}{\Delta x_i}
 \qquad W_i \leftarrow \left(1 - \frac{r_l\,r_m}{\Delta t}\right) W_i
 ```
 
-$`r_m`$ changes with the calendar month (`irmonfac`) and $`r_l`$ is a constant
+<i>r<sub>m</sub></i> changes with the calendar month (`irmonfac`) and <i>r<sub>l</sub></i> is a constant
 (`irloss`). The scheme is off by default (`nfarm = 0`).
 
 ### Dams and reservoirs (optional)
@@ -278,10 +278,10 @@ r' & c \ge 0.5 \\
 \end{cases}
 ```
 
-where $`C`$ is the capacity, $`c = C/(\bar{i}\cdot 1\,\text{yr})`$ the ratio of
-the capacity to the mean annual inflow, $`\bar{i}`$ the mean inflow (a one-year
-running mean), $`i`$ the current inflow and $`S_0`$ the storage at the start of
-the operational year, when $`k_r`$ is reset. The water above the capacity is
+where <i>C</i> is the capacity, <i>c</i> = <i>C</i>/(<i>ī</i> · 1 yr) the ratio of
+the capacity to the mean annual inflow, <i>ī</i> the mean inflow (a one-year
+running mean), <i>i</i> the current inflow and <i>S<sub>0</sub></i> the storage at the start of
+the operational year, when <i>k<sub>r</sub></i> is reset. The water above the capacity is
 spilled. The losses are the net evaporation from the reservoir surface,
 scaled with the filling and with a fixed monthly cycle, and a constant
 consumptive use. A dam is a plain river before its first year of operation.
@@ -305,16 +305,16 @@ losses are reported separately.
 | Parameter | Value | Where | Origin |
 |---|---|---|---|
 | Grid resolution | 0.05° | `hydro2chym.yaml` | 12 × 15" HydroSHEDS pixels |
-| $`\alpha`$, $`\beta`$ | 0.0015 m, 0.05 | `hydro2chym.yaml` | values of the previous CHyM-roff, not recalibrated |
-| $`\gamma`$ | 1/3 | `hydro2chym.yaml` | hydraulic geometry (Leopold and Maddock, 1953); confirmed by the calibration (0.32) |
-| $`D_{min}`$ | 100 km² | `hydro2chym.yaml` | upper limit of the hillslope cells (about 5 cells) |
-| $`n_c`$ (`channel_n`) | 0.010 | `hydro2chym.yaml` | calibrated with the GRDC travel times (best 0.0093) |
-| $`M`$ (`manning`) | 0.015–0.200 | `hydro2chym.yaml` | Chow (1959), Table 5-6 |
-| $`f`$ (`hillslope_factor`) | 1.6 | `hydro2chym.yaml` | mean hillslope velocity of the previous table |
+| α, β | 0.0015 m, 0.05 | `hydro2chym.yaml` | values of the previous CHyM-roff, not recalibrated |
+| γ | 1/3 | `hydro2chym.yaml` | hydraulic geometry (Leopold and Maddock, 1953); confirmed by the calibration (0.32) |
+| <i>D<sub>min</sub></i> | 100 km² | `hydro2chym.yaml` | upper limit of the hillslope cells (about 5 cells) |
+| <i>n<sub>c</sub></i> (`channel_n`) | 0.010 | `hydro2chym.yaml` | calibrated with the GRDC travel times (best 0.0093) |
+| <i>M</i> (`manning`) | 0.015–0.200 | `hydro2chym.yaml` | Chow (1959), Table 5-6 |
+| <i>f</i> (`hillslope_factor`) | 1.6 | `hydro2chym.yaml` | mean hillslope velocity of the previous table |
 | `min_drop`, `max_length` | 20 m, 400 km | `hydro2chym.yaml` | DEM errors of some metres; best travel times |
 | `max_velocity` | 5 m/s | `hydro2chym.yaml` | natural rivers rarely exceed a few m/s; 7% of the cells at the limit |
 | `hillslope_k` | 1.5 days | namelist | calibrated with the GRDC daily discharge |
-| `step` | 300 | namelist | stability: $`v\,\Delta t < \Delta x`$ everywhere |
+| `step` | 300 | namelist | stability: <i>v</i> Δ<i>t</i> &lt; Δ<i>x</i> everywhere |
 | `mouthsep` | 25 km | namelist | outlets resolved by the ocean model coupler |
 | `efficiency` | 1.0 | namelist | no loss in the transfer |
 | `irmonfac`, `irloss` | see namelist | namelist | off by default |
@@ -327,7 +327,7 @@ losses are reported separately.
 |---|---|---|
 | HydroSHEDS v1, 15" flow directions, accumulation, mask, void-filled DEM | river network, drained area, slope | Lehner et al. (2008), https://www.hydrosheds.org |
 | GLCC v2, Global Ecosystems legend, 30" | land use, hillslope roughness | Loveland et al. (2000), [doi:10.5066/F7GB230D](https://doi.org/10.5066/F7GB230D) |
-| GRDC daily discharge | calibration of $`n_c`$ and $`k`$, evaluation | Global Runoff Data Centre, https://portal.grdc.bafg.de |
+| GRDC daily discharge | calibration of <i>n<sub>c</sub></i> and <i>k</i>, evaluation | Global Runoff Data Centre, https://portal.grdc.bafg.de |
 | Global Dam Watch v1.0 | dams and reservoirs | Lehner et al. (2024) |
 | ERA5 daily runoff | test and calibration runs | Hersbach et al. (2020) |
 | Med-CORDEX phase 3 protocol | Nile discharge climatology | Somot et al. (2023) |
@@ -346,7 +346,7 @@ method and the choices are described.
 `calibration/calibrate_velocity.py` measures the
 travel time of the flood waves between pairs of gauging stations along the
 same river (the lag of the largest correlation of the daily discharge) and
-compares it with $`\sum \Delta x / v`$ along the model network. It needs no
+compares it with Σ Δ<i>x</i> / <i>v</i> along the model network. It needs no
 model run and no runoff data. With 235 pairs on 14 rivers the travel time
 error is 0.43 days (0.45 on the rivers left out of the fit), against 2.2
 days with the previous velocity formula and slope. On the Danube, from
@@ -357,10 +357,10 @@ observed; the sum over all the Danube pairs is 357 days against 359.
 
 `calibration/calibrate_hillslope.py` uses a run without
 the store: the routing is linear, so a store on every cell is the same as one
-store applied to the discharge of the run, and any $`k`$ is tested without new
+store applied to the discharge of the run, and any <i>k</i> is tested without new
 runs. With 182 stations and the ERA5 runoff of 1991:
 
-| $`k`$ (days) | daily correlation | lag of the model (days) | monthly KGE |
+| <i>k</i> (days) | daily correlation | lag of the model (days) | monthly KGE |
 |---|---|---|---|
 | 0 | 0.59 | -1.08 | 0.48 |
 | 1.0 | 0.67 | -0.44 | 0.48 |
@@ -463,7 +463,7 @@ cd calibration
 python3 calibrate_velocity.py ../grid/chym_stk.nc ../grid/hydro2chym.yaml ../run/GRDC
 ```
 
-The program gives the value of the channel roughness $`n_c`$ (`channel_n`) which reproduces the observed travel time of the flood waves between the stations, without any model run. The procedure and the choices to make (stations, rivers to leave out, slope) are described in the [calibration Readme](calibration/README.md). The GRDC data must not be redistributed, and their use must be acknowledged as: *The Global Runoff Data Centre, 56068 Koblenz, Germany*.
+The program gives the value of the channel roughness <i>n<sub>c</sub></i> (`channel_n`) which reproduces the observed travel time of the flood waves between the stations, without any model run. The procedure and the choices to make (stations, rivers to leave out, slope) are described in the [calibration Readme](calibration/README.md). The GRDC data must not be redistributed, and their use must be acknowledged as: *The Global Runoff Data Centre, 56068 Koblenz, Germany*.
 
 ### Calibrate the hillslope store
 

@@ -9,7 +9,7 @@ the observed discharge of the gauging stations of the
 
 ## The method
 
-In CHyM-roff every cell is a linear store emptied at the velocity $`v`$ of the
+In CHyM-roff every cell is a linear store emptied at the velocity <i>v</i> of the
 static file (variable `alf`): a flood wave takes
 
 ```math
@@ -36,17 +36,17 @@ The program `calibrate_velocity.py`:
    maximum is refined to a fraction of a day. Pairs with a correlation below
    0.75 are dropped;
 4. computes the model travel time with the velocity formula of
-   `hydro2chym.py`, for any value of the channel roughness $`n_c`$
+   `hydro2chym.py`, for any value of the channel roughness <i>n<sub>c</sub></i>
    (`channel_n`);
-5. finds the $`n_c`$ which fits the observed times. Each river has the same
+5. finds the <i>n<sub>c</sub></i> which fits the observed times. Each river has the same
    weight whatever its number of pairs, and the fit is repeated leaving out
    one river at a time, to measure the error on rivers not used in the fit.
 
 The velocity formula is described in the [grid Readme](../grid/Readme.md).
-In the rivers (drained area above $`D_{min}`$) the velocity is inversely
-proportional to $`n_c`$, which is the calibration parameter. With an old
+In the rivers (drained area above <i>D<sub>min</sub></i>) the velocity is inversely
+proportional to <i>n<sub>c</sub></i>, which is the calibration parameter. With an old
 configuration, which has `delta` in place of `channel_n`, the program fits
-$`\delta`$. The slope along the rivers is
+δ. The slope along the rivers is
 the other critical input, see below.
 
 ## GRDC data
@@ -83,8 +83,8 @@ are used by `run/grdc_plot.py` to evaluate a model run.
    in about a minute.
 
 3. Read the output:
-   * the error of the travel times with the $`n_c`$ of the YAML file, the
-     best $`n_c`$ and its error on the rivers left out of the fit;
+   * the error of the travel times with the <i>n<sub>c</sub></i> of the YAML file, the
+     best <i>n<sub>c</sub></i> and its error on the rivers left out of the fit;
    * the observed and model travel times summed by river;
    * the ratio model/observed by catchment size;
    * `calibration_pairs.txt`, all the pairs, and
@@ -119,14 +119,14 @@ the tributaries between the stations add their own floods and the lag is
 shortened. `--min-r` (0.75) drops the pairs where the two series are too
 different for their lag to mean anything.
 
-**The slope.** The velocity depends on $`\sqrt{S}`$, and the travel time on the
+**The slope.** The velocity depends on √<i>S</i>, and the travel time on the
 cells with the smallest slope. On the large rivers the drop is a few
 centimetres per kilometre, while the error of the DEM is some metres: the
 slope is therefore measured over a reach which is extended upstream and
 downstream until the drop is `min_drop` (20 m) or the length is `max_length`
 (400 km), in the `slope` section of the YAML file. Too short a reach leaves
-many cells at the minimum slope ($`10^{-5}`$) and the rivers far too slow, which
-a smaller $`n_c`$ cannot correct everywhere (the error of a reach would move
+many cells at the minimum slope (10<sup>−5</sup>) and the rivers far too slow, which
+a smaller <i>n<sub>c</sub></i> cannot correct everywhere (the error of a reach would move
 to the others). To change these values create the static file again and
 repeat the calibration: the best values give the smallest error on the rivers
 left out of the fit. The 3" *conditioned* DEM of HydroSHEDS must not be used
@@ -148,7 +148,7 @@ catchment size, the dependence of the velocity on the drained area is wrong:
 change `gamma` or `beta`. `max_velocity` (5 m/s) limits the velocity in the
 steep streams: the output gives the fraction of the cells at the limit, which
 should stay small. A single channel roughness was preferred to a roughness
-proportional to the land use of the river cell (the old $`M/\delta`$): it fits
+proportional to the land use of the river cell (the old <i>M</i>/δ): it fits
 the travel times slightly better, and the roughness of a channel does not
 depend on the fields around it.
 
@@ -156,7 +156,7 @@ depend on the fields around it.
 flows in the river. Flagging the cells of the GDW reservoirs and the
 backwater of the dams, with a high velocity, did not improve the travel
 times in the Mediterranean domain: the GDW database misses most run-of-river
-plants (the Rhône downstream of Lyon), and the calibration of $`n_c`$ already
+plants (the Rhône downstream of Lyon), and the calibration of <i>n<sub>c</sub></i> already
 includes the impounded reaches of the other rivers.
 
 ## The hillslope store
@@ -165,23 +165,23 @@ The runoff of the land and climate models reaches the rivers the same day,
 while the real catchments answer later, through the soil and the hillslopes.
 With the velocity calibrated, the discharge of the model at the GRDC stations
 was still about one day early, whatever the size of the catchment. The model
-passes the runoff of each cell through a linear store of residence time $`k`$
+passes the runoff of each cell through a linear store of residence time <i>k</i>
 (`hillslope_k` in the namelist, days) before it enters the river.
 
 The routing is linear: every flux is proportional to a storage. A linear
 store on the input of every cell is then the same as one store applied to
-the discharge, so a run with `hillslope_k = 0` is enough to test any $`k`$. The
+the discharge, so a run with `hillslope_k = 0` is enough to test any <i>k</i>. The
 program `calibrate_hillslope.py`:
 
 1. places the GRDC stations on the network as `calibrate_velocity.py`;
 2. reads the daily discharge of the run at the station cells, and passes it
-   through a linear store of residence $`k`$, for each $`k`$ of `--k`;
+   through a linear store of residence <i>k</i>, for each <i>k</i> of `--k`;
 3. computes the median over the stations of the daily correlation with the
    observations, of the lag of the flood waves of the model behind the
    observed ones (negative: the model is early) and of the monthly
    Kling-Gupta efficiency, also by catchment size.
 
-The suggested $`k`$ has the largest median daily correlation:
+The suggested <i>k</i> has the largest median daily correlation:
 
 ```bash
 cd calibration
@@ -191,7 +191,7 @@ python3 calibrate_hillslope.py ../run/chym_stk.nc "../run/output/med_??????????.
 **Choices.** The run must have `hillslope_k = 0` (the program checks the
 attribute `hillslope_k_days` of the output) and no dams or irrigation, which
 make the routing non-linear. Skip the spin-up with `--first-year`. The
-monthly efficiency changes little with $`k`$: the store moves the floods by a
+monthly efficiency changes little with <i>k</i>: the store moves the floods by a
 day or two, which matters for the daily discharge and for the coupled ocean
 at daily scale. The small catchments prefer a shorter, the medium ones a
 longer residence time: the value is a compromise, to be checked by catchment
@@ -204,20 +204,20 @@ of their catchment area, 235 pairs on 14 rivers):
 
 | Slope | River roughness | Travel time error (left-out rivers) |
 |---|---|---|
-| conditioned DEM, reach of 1 m drop (before) | $`M/\delta`$, $`\delta = 4.5`$ | 2.2 days |
-| conditioned DEM, reach of 1 m drop | $`M/\delta`$, best $`\delta = 19.4`$ | 0.5 days, 33% of the cells at 5 m/s |
-| void-filled DEM, reach of 20 m drop or 400 km | $`M/\delta`$, $`\delta = 10`$ | 0.45 (0.49) days |
-| void-filled DEM, reach of 20 m drop or 400 km | $`n_c = 0.010`$ | 0.43 (0.45) days |
+| conditioned DEM, reach of 1 m drop (before) | <i>M</i>/δ, δ = 4.5 | 2.2 days |
+| conditioned DEM, reach of 1 m drop | <i>M</i>/δ, best δ = 19.4 | 0.5 days, 33% of the cells at 5 m/s |
+| void-filled DEM, reach of 20 m drop or 400 km | <i>M</i>/δ, δ = 10 | 0.45 (0.49) days |
+| void-filled DEM, reach of 20 m drop or 400 km | <i>n<sub>c</sub></i> = 0.010 | 0.43 (0.45) days |
 
 The travel time of the Danube from Achleiten to the delta, about 2500 km, was
-49 days in the model, against 16 observed. With $`n_c = 0.010`$ the sum over
+49 days in the model, against 16 observed. With <i>n<sub>c</sub></i> = 0.010 the sum over
 all the Danube pairs is 357 days, against 359 observed. The Rhône is still
 too slow in the model, because of the hydropower plants along it.
 
 Hillslope store, from a 1990-1991 run with the ERA5 runoff (182 stations,
 1991; medians over the stations):
 
-| $`k`$ (days) | daily correlation | lag of the model (days) | monthly KGE |
+| <i>k</i> (days) | daily correlation | lag of the model (days) | monthly KGE |
 |---|---|---|---|
 | 0 | 0.59 | -1.08 | 0.48 |
 | 1.0 | 0.67 | -0.44 | 0.48 |
@@ -225,4 +225,4 @@ Hillslope store, from a 1990-1991 run with the ERA5 runoff (182 stations,
 | 2.0 | 0.67 | -0.07 | 0.47 |
 | 3.0 | 0.65 | +0.19 | 0.47 |
 
-$`k = 1.5`$ days is used.
+<i>k</i> = 1.5 days is used.

@@ -110,7 +110,7 @@ Indian Ocean is in the comments of `hydro2chym.yaml`.
 
 ### 5. River slope and flow velocity
 
-The slope $`S`$ of a cell is measured along its river on the void-filled DEM,
+The slope <i>S</i> of a cell is measured along its river on the void-filled DEM,
 over a reach extended downstream and upstream (on the main stem) until the
 drop is `min_drop` (20 m) or the length is `max_length` (400 km), in the
 `slope` section. The errors of the DEM are some metres, and on the large
@@ -119,42 +119,42 @@ give a flat or uphill river and a velocity far too low. On the steep streams
 the reach is one cell long.
 
 
-The velocity of the water leaving a cell with slope $`S`$ and drained area $`D`$
+The velocity of the water leaving a cell with slope <i>S</i> and drained area <i>D</i>
 (in square kilometers, the cell included) is:
 
 ```math
 v = \frac{\sqrt{S} R^{\frac{2}{3}}}{n} \qquad R = \alpha + \beta \max(D,D_{min})^{\gamma}
 ```
 
-where the roughness $`n`$ is $`f M`$ on the hillslopes, with $`M`$ the Manning
-coefficient of the land use and $`f`$ a factor, and the channel roughness $`n_c`$
-in the rivers, the same everywhere; $`1/n`$ goes linearly from one to the other:
+where the roughness <i>n</i> is <i>f</i> <i>M</i> on the hillslopes, with <i>M</i> the Manning
+coefficient of the land use and <i>f</i> a factor, and the channel roughness <i>n<sub>c</sub></i>
+in the rivers, the same everywhere; 1/<i>n</i> goes linearly from one to the other:
 
 ```math
 \frac{1}{n} = \frac{1-x}{f M} + \frac{x}{n_c} \qquad x = \min(D/D_{min}, 1)
 ```
 
-The parameters are `alpha`, `beta`, `gamma`, `channel_n` ($`n_c`$),
-`hillslope_factor` ($`f`$) and `min_area` ($`D_{min}`$) under `velocity`, and the
-table of $`M`$ is under `manning`. The velocity is limited to `max_velocity`.
+The parameters are `alpha`, `beta`, `gamma`, `channel_n` (<i>n<sub>c</sub></i>),
+`hillslope_factor` (<i>f</i>) and `min_area` (<i>D<sub>min</sub></i>) under `velocity`, and the
+table of <i>M</i> is under `manning`. The velocity is limited to `max_velocity`.
 An old configuration with `delta` in place of `channel_n` is still accepted:
-it gives $`n_c = M/\delta`$, which depends on the land use of the river cell.
+it gives <i>n<sub>c</sub></i> = <i>M</i>/δ, which depends on the land use of the river cell.
 
 These are calibration parameters. The river velocity is inversely
 proportional to `channel_n`: a smaller value gives earlier and sharper
 floods, with almost no effect on the mean discharge. The value of the file,
-$`n_c = 0.010`$, is calibrated with the travel time of the flood waves between
+<i>n<sub>c</sub></i> = 0.010, is calibrated with the travel time of the flood waves between
 the GRDC gauging stations of the domain: the procedure, to repeat for a new
 domain, is in the [calibration](../calibration/README.md) directory. It is
 not a true Manning coefficient, as it also accounts for the flood wave being
 faster than the water and for the hydraulic radius of the formula.
 
-The table of $`M`$ groups the land use classes in families with the floodplain
+The table of <i>M</i> groups the land use classes in families with the floodplain
 values of Chow (1959, Table 5-6): short grass 0.030, field crops 0.040, brush
 0.050-0.070, timber 0.100-0.120, dense forest 0.150; urban areas are smooth
 paved surfaces (0.015). `hillslope_factor` = 1.6 keeps the mean velocity of
 the hillslopes of the previous table. It has little effect on the timing of
-the floods, as the channel term dominates $`1/n`$ above a few tens of square
+the floods, as the channel term dominates 1/<i>n</i> above a few tens of square
 kilometres: the delay of the catchments is given by the hillslope store of
 the model (`hillslope_k` in the namelist), see the
 [calibration](../calibration/README.md) directory.
