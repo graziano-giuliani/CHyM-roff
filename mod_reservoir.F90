@@ -373,6 +373,8 @@ module mod_reservoir
     integer :: ncid, did, v(6), k, n
     integer, allocatable :: cell(:,:)
     real(8), allocatable :: st(:,:)
+    ! without dams the table is not allocated
+    if ( nres == 0 ) return
     n = count(res(:)%ic >= 0)
     if ( n == 0 ) return
     allocate(cell(n,2), st(n,4))
