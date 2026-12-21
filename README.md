@@ -452,6 +452,14 @@ cd run
 python3 era5_runoff.py chym_stk.nc 1990 1991 input
 ```
 
+The download is only for the files which are not already in `input/era5`. The user can put there the daily mean runoff of the CDS dataset `derived-era5-single-levels-daily-statistics`, also global, one file `runoff_YYYY.nc` for each year, and the ERA5 land-sea mask as `lsm.nc`. Another directory can be given with `--era5 DIR`, and with `--no-download` the script never connects to the CDS:
+
+```bash
+python3 era5_runoff.py chym_stk.nc 1990 1991 input --era5 /data/era5 --no-download
+```
+
+Without download and without the land-sea mask, the script finds the sea points from the runoff. The total runoff is then about 1% lower on the Mediterranean region.
+
 For other datasets, the program [cdo](https://code.mpimet.mpg.de/projects/cdo) can be used for the interpolation.
 
 ### Calibrate the river velocity
