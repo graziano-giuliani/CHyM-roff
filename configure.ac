@@ -47,6 +47,21 @@ AC_ARG_ENABLE(debug,
   [AS_IF([test "x$enableval" != xno], [DEBUG="1"])]
 )
 
+NILE="yes"
+AC_ARG_ENABLE(nile,
+  AS_HELP_STRING([--disable-nile],
+                 [Do not prescribe the Nile discharge (default: enabled)]),
+  [AS_IF([test "x$enableval" = xno], [NILE="no"])]
+)
+
+RUNOFF="yes"
+AC_ARG_ENABLE(runoff,
+  AS_HELP_STRING([--disable-runoff],
+                 [Do not write in the output the discharge to the sea per
+                  unit area, variable runoff (default: enabled)]),
+  [AS_IF([test "x$enableval" = xno], [RUNOFF="no"])]
+)
+
 AC_ARG_ENABLE(nc4,
   AS_HELP_STRING([--enable-nc4],
                  [Supply this option if you plan on using NetCDF4/HDF5 option.]),
@@ -68,7 +83,16 @@ if test "x$DEBUG" = x1; then
 fi
 
 # Special Nile and Runoff on ocean for MIT !
-AM_CPPFLAGS="-DNILE -DRUNOFF $AM_CPPFLAGS"
+AC_MSG_CHECKING([whether to prescribe the Nile discharge])
+AC_MSG_RESULT([$NILE])
+if test "x$NILE" = xyes; then
+  AM_CPPFLAGS="-DNILE $AM_CPPFLAGS"
+fi
+AC_MSG_CHECKING([whether to write the runoff on the ocean])
+AC_MSG_RESULT([$RUNOFF])
+if test "x$RUNOFF" = xyes; then
+  AM_CPPFLAGS="-DRUNOFF $AM_CPPFLAGS"
+fi
 AC_SUBST(AM_CPPFLAGS)
 
 # Checks for header files.

@@ -241,7 +241,8 @@ monthly climatology of the discharge to the sea of the Med-CORDEX phase 3
 protocol (Somot et al., 2023, section 3.10, the same as in phase 2): 336 to
 634 m³/s, with an annual mean of 444 m³/s (14 km³/yr) after Nixon (2003) and
 the FAO data, interpolated daily (the values are in `mod_param.F90`), split equally between the Damietta and
-Rosetta branches. It is selected at compile time (`-DNILE`).
+Rosetta branches. It is active by default: use `./configure --disable-nile` if the
+Nile is not in your domain.
 
 ### Irrigation (optional)
 
@@ -425,6 +426,15 @@ make install
 
 The compiler is recognized from its own version message, so MPI wrappers and versioned names (`FC=gfortran-13`, `FC=ftn`) also get the right flags. Flags given with `FCFLAGS=...` are added to them. To look for a problem, use `./configure --enable-debug` followed by `make clean` and `make`: no optimization, run time checks (array bounds, pointers, memory, floating point exceptions) and the source line in the error messages. The model is much slower.
 
+Two parts of the model are active by default, and can be excluded:
+
+| Option | Effect |
+|---|---|
+| `--disable-nile` | The Nile discharge is not prescribed: for a domain without the Nile delta |
+| `--disable-runoff` | The variable `runoff`, the discharge to the sea per unit area, is not written in the output |
+
+After a change of the options use `make clean` before `make`.
+
 The `chymroff` binary file will be created in the `bin` directory. The `run` directory contains example namelist files.
 
 ### Create the static file
@@ -562,7 +572,7 @@ The output is written in monthly netCDF files, `PREFIX_YYYYMMDDHH.nc`, where the
 |---|---|---|
 | `dis` | m3 s-1 | discharge leaving each cell, mean over the input time step (`cell_methods = "time: mean"`); missing outside the river network |
 | `dis_sea` | m3 s-1 | mean discharge into the sea, on the outlet cells (mouths closer than `mouthsep` km are aggregated) |
-| `runoff` | m s-1 | `dis_sea` per unit area of the receiving cell (only if compiled with `-DRUNOFF`) |
+| `runoff` | m s-1 | `dis_sea` per unit area of the receiving cell (not present with `./configure --disable-runoff`) |
 | `outlet` | m3 s-1 | weight of each outlet (mean discharge of the aggregated mouths) |
 | `areacella` | m2 | cell area |
 | `upstream_area` | km2 | area drained at the cell outlet, the cell included |
