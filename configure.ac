@@ -4,6 +4,11 @@
 AC_PREREQ([2.63])
 AC_INIT([ICHyM], [1.0.0], [fabio.disante@gmail.com])
 AC_CONFIG_MACRO_DIRS([m4])
+
+# Whether the user gave FCFLAGS: AC_PROG_FC otherwise sets a default (-g,
+# plus -O2 for a GNU compiler) which is dropped below
+rcm_user_fcflags=${FCFLAGS+yes}
+
 LT_INIT
 AM_INIT_AUTOMAKE([foreign])
 
@@ -35,6 +40,13 @@ AC_ARG_ENABLE(mpiserial,
   [DONOTCHECKMPI="DONOTCHECKMPI"; PARALLEL="0"]
 )
 
+DEBUG="0"
+AC_ARG_ENABLE(debug,
+  AS_HELP_STRING([--enable-debug],
+                 [Enable debugging flags]),
+  [AS_IF([test "x$enableval" != xno], [DEBUG="1"])]
+)
+
 AC_ARG_ENABLE(nc4,
   AS_HELP_STRING([--enable-nc4],
                  [Supply this option if you plan on using NetCDF4/HDF5 option.]),
@@ -50,6 +62,10 @@ fi
 ##old AC_CHECK_LIB([netcdf], [-lnetcdf])
 ##old # FIXME: Replace `main' with a function in `-lnetcdff':
 ##old AC_CHECK_LIB([netcdff], [-lnetcdff])
+
+if test "x$DEBUG" = x1; then
+  AM_CPPFLAGS="-DDEBUG $AM_CPPFLAGS"
+fi
 
 # Special Nile and Runoff on ocean for MIT !
 AM_CPPFLAGS="-DNILE -DRUNOFF $AM_CPPFLAGS"
@@ -161,104 +177,115 @@ fi
 AM_CONDITIONAL(OSNAME_AIX, [ test x"$osname" = xAIX ] )
 AM_CONDITIONAL(OSNAME_LINUX, [ test x"$osname" = xLinux ] )
 
-AM_CONDITIONAL(COMPILER_IBM, [ test x"$FC" = xxlf2003 -o \
-                                    x"$FC" = xxlf2003_r -o \
-                                    x"$FC" = xxlf2008 -o \
-                                    x"$FC" = xxlf2008_r -o \
-                                    x"$FC" = xbgxlf2003 -o \
-                                    x"$FC" = xbgxlf2003_r -o \
-                                    x"$FC" = xbgxlf2008 -o \
-                                    x"$FC" = xbgxlf2008_r ] )
-AM_CONDITIONAL(COMPILER_GNU, [ test x"$FC" = xgfortran ] )
-AM_CONDITIONAL(COMPILER_G95, [ test x"$FC" = xg95 ] )
-AM_CONDITIONAL(COMPILER_SUN, [ test x"$FC" = xsunf95 ] )
-AM_CONDITIONAL(COMPILER_PGI, [ test x"$FC" = xpgf95  ] )
-AM_CONDITIONAL(COMPILER_INTEL, [ test x"$FC" = xifort -o \
-                                      x"$FC" = ximpif90 -o \
-                                      x"$FC" = xmpiifort ])
-AM_CONDITIONAL(COMPILER_INTEL_ONEAPI, [ test x"$FC" = xifx -o \
-                                             x"$FC" = xmpiifx ])
 AM_CONDITIONAL(CHYM_PARALLEL, [ test x"$PARALLEL" = "x1"])
 
-# Force Big endian I/O for known compilers
-if test -z "$COMPILER_GNU_TRUE"; then
-#for debugging
-  #FCFLAGS="-fconvert=big-endian -fno-range-check -finline-functions -g -O0 -fcheck=all -Wall -fbacktrace"
-  FCFLAGS="-fconvert=big-endian -fno-range-check -finline-functions "
-  CPRDEF="GNU"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_INTEL_TRUE"; then
-  FCFLAGS="-convert big_endian -assume byterecl \
-           -heap-arrays -finline-functions"
-  CPRDEF="INTEL"
-  AC_SUBST(FCFLAGS)
-  LIBS=`echo $LIBS | sed -e 's/-Wl,--as-needed//g'`
-  AC_SUBST(LIBS)
-fi
-if test -z "$COMPILER_INTEL_ONEAPI_TRUE"; then
-  FCFLAGS="-convert big_endian -assume byterecl \
-           -heap-arrays -finline-functions"
-  #FCFLAGS="-convert big_endian -assume byterecl -mieee-fp"
-  CPRDEF="INTEL"
-  AC_SUBST(FCFLAGS)
-  LIBS=`echo $LIBS | sed -e 's/-Wl,--as-needed//g'`
-  AC_SUBST(LIBS)
-fi
-if test -z "$COMPILER_G95_TRUE"; then
-  FCFLAGS="-fendian=big -fmultiple-save"
-  CPRDEF="GNU"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_PGI_TRUE"; then
-  FCFLAGS="-byteswapio"
-  CPRDEF="PGI"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_IBM_TRUE"; then
-  FCFLAGS="-WF,-DIBM"
-  CPRDEF="XLF"
-  AC_SUBST(FCFLAGS)
-fi
-if test -x "$COMPILER_SUN_TRUE"; then
-  CPRDEF="WORKSHOP"
+# Fortran compiler vendor, from the compiler's own version banner
+RCM_FC_VENDOR([$FC], [fc_vendor])
+AC_MSG_CHECKING([for the Fortran compiler vendor])
+AC_MSG_RESULT([$fc_vendor])
+if test "$fc_vendor" = unknown; then
+  AC_MSG_WARN([Fortran compiler $FC not recognised: no vendor flags
+               (big-endian unformatted I/O, optimisation) are set])
 fi
 
+# Base flags: big-endian unformatted I/O
+test "x$rcm_user_fcflags" = xyes || FCFLAGS=""
+case $fc_vendor in
+  gnu)
+    CPRDEF="GNU"
+    FCFLAGS="-fconvert=big-endian -fno-range-check -finline-functions \
+             $FCFLAGS"
+    ;;
+  nag)
+    CPRDEF="NAG"
+    FCFLAGS="-convert=big-endian -f2018 $FCFLAGS"
+    ;;
+  intel_llvm|intel)
+    CPRDEF="INTEL"
+    FCFLAGS="-convert big_endian -assume byterecl -heap-arrays \
+             -finline-functions $FCFLAGS"
+    LIBS=`echo $LIBS | sed -e 's/-Wl,--as-needed//g'`
+    ;;
+  nvhpc)
+    CPRDEF="PGI"
+    FCFLAGS="-byteswapio $FCFLAGS"
+    ;;
+  ibm)
+    CPRDEF="XLF"
+    FCFLAGS="-WF,-DIBM $FCFLAGS"
+    ;;
+  cray)
+    CPRDEF="CRAY"
+    FCFLAGS="-h byteswapio $FCFLAGS"
+    ;;
+esac
 AC_SUBST(CPRDEF)
 
-MCTPATH="${PWD}/external"
-if test -z "$COMPILER_G95_TRUE"; then
-  FCFLAGS="-O2 $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_GNU_TRUE"; then
-  FCFLAGS="-O2 -mtune=native $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_INTEL_ONEAPI_TRUE"; then
-  FCFLAGS="-O2 -xHost -fp-model fast=2 $FCFLAGS"
-  #FCFLAGS="-O0 -g -traceback -warn all $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_INTEL_TRUE"; then
-  #FCFLAGS="-O0 -fpe0 -g -check all -traceback -warn all -ftz \
-  #         -fimf-arch-consistency=true -fltconsistency -mieee-fp $FCFLAGS"
-  FCFLAGS="-O2 -fp-model fast=2 -ip $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_IBM_TRUE"; then
-  FCFLAGS="-qsuppress=1501-245 -O2 -qstrict -qxlf2003=polymorphic \
-           -qmaxmem=-1 -qzerosize $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_SUN_TRUE"; then
-  FCFLAGS="-O2 -xfilebyteorder=big16:%all \
-           -D__DATE__="'`date +%D`'" -D__TIME__="'`date +%T`'" $FCFLAGS"
-  AC_SUBST(FCFLAGS)
-fi
-if test -z "$COMPILER_PGI_TRUE"; then
-  FCFLAGS="-fastsse $FCFLAGS"
-  AC_SUBST(FCFLAGS)
+# Debug or production flags
+if test "x$DEBUG" = x1; then
+  case $fc_vendor in
+    gnu)
+      GNUDEBUG="-O0 -g -fbacktrace -fdump-core -Wall -pedantic -Wconversion \
+          -Wsurprising -Waliasing -Wampersand -Warray-bounds \
+          -Wcharacter-truncation -Wuninitialized -Wline-truncation \
+          -Wintrinsics-std -Wno-tabs -Wunderflow -Wunused-parameter \
+          -Wno-align-commons -Wimplicit-interface -Wimplicit-procedure \
+          -Wintrinsic-shadow \
+          -fcheck=array-temps,bounds,do,mem,recursion,pointer"
+      if test "$osname" = Linux; then
+        # Newer macOS versions have a missing library problem for -pg.
+        # No trap for underflow: the water of a drying cell decays to zero
+        GNUDEBUG="$GNUDEBUG -pg -ffpe-trap=zero,invalid,overflow"
+      fi
+      FCFLAGS="$GNUDEBUG $FCFLAGS"
+      ;;
+    nag)
+      FCFLAGS="-O0 -g -pg -mtrace=all -gline -ieee=nonstd -nan \
+               -Warn=allocation -C=all $FCFLAGS"
+      ;;
+    intel_llvm)
+      FCFLAGS="-O0 -g -traceback -warn all -check bounds,contiguous \
+               -mieee-fp -fpe0 $FCFLAGS"
+      ;;
+    intel)
+      FCFLAGS="-O0 -fpe0 -g -check all -traceback -warn all -ftz \
+               -fimf-arch-consistency=true -fltconsistency -mieee-fp $FCFLAGS"
+      ;;
+    ibm)
+      FCFLAGS="-O0 -qsuppress=1501-245 -qcheck -qflttrap=nanq,overflow \
+               -qxlf2003=polymorphic -qmaxmem=-1 -qzerosize $FCFLAGS"
+      ;;
+    nvhpc)
+      FCFLAGS="-Mbounds -Mcache_align -Mchkstk -Mdalign \
+               -Miomutex -Mrecursive -Ktrap=divz -O0 -g \
+               -gopt -traceback $FCFLAGS"
+      ;;
+    cray)
+      FCFLAGS="-O0 -g $FCFLAGS"
+      ;;
+  esac
+else
+  case $fc_vendor in
+    gnu)
+      FCFLAGS="-O2 -mtune=native $FCFLAGS"
+      ;;
+    intel_llvm)
+      FCFLAGS="-O2 -xHost -fp-model fast=2 $FCFLAGS"
+      ;;
+    intel)
+      FCFLAGS="-O2 -fp-model fast=2 -ip $FCFLAGS"
+      ;;
+    ibm)
+      FCFLAGS="-qsuppress=1501-245 -O2 -qstrict -qxlf2003=polymorphic \
+               -qmaxmem=-1 -qzerosize $FCFLAGS"
+      ;;
+    nvhpc)
+      FCFLAGS="-fastsse $FCFLAGS"
+      ;;
+    nag|cray)
+      FCFLAGS="-O2 $FCFLAGS"
+      ;;
+  esac
 fi
 
 CHYM_ROOT=${PWD}
@@ -272,6 +299,14 @@ else
   AM_CPPFLAGS="\$(DEFINE)MPI_SERIAL $AM_CPPFLAGS"
   AC_SUBST(AM_CPPFLAGS)
 fi
+
+# The model is compiled with MPIFC, the flags were chosen for FC
+RCM_FC_VENDOR([$MPIFC], [mpifc_vendor])
+if test "$mpifc_vendor" != "$fc_vendor"; then
+  AC_MSG_WARN([MPIFC=$MPIFC is $mpifc_vendor but FC=$FC is $fc_vendor:
+               the compiler flags are those for $fc_vendor])
+fi
+
 MPEUCFLAGS="\$(DEFINE)SYS$SYSDEF \$(DEFINE)CPR$CPRDEF \$(DEFINE)$name_mangling"
 MPEUFCFLAGS="\$(DEFINE)SYS$SYSDEF \$(DEFINE)CPR$CPRDEF"
 if test -n "$SRKDEF"; then
@@ -287,13 +322,8 @@ AC_SUBST(F90FLAGS)
 AC_SUBST(CHYM_ROOT)
 AC_PREFIX_DEFAULT(${PWD})
 
-if test -z "$COMPILER_SUN_TRUE"; then
-  CPPFLAGS="$AM_CPPFLAGS"
-  AC_SUBST(CPPFLAGS)
-else
-  CPPFLAGS="$AM_CPPFLAGS"
-  AC_SUBST(CPPFLAGS)
-fi
+CPPFLAGS="$AM_CPPFLAGS"
+AC_SUBST(CPPFLAGS)
 SYSLIBS="$LIBS"
 AC_SUBST(SYSLIBS)
 ##

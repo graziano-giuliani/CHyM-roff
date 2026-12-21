@@ -423,6 +423,8 @@ autoreconf -f -i
 make install
 ```
 
+The compiler is recognized from its own version message, so MPI wrappers and versioned names (`FC=gfortran-13`, `FC=ftn`) also get the right flags. Flags given with `FCFLAGS=...` are added to them. To look for a problem, use `./configure --enable-debug` followed by `make clean` and `make`: no optimization, run time checks (array bounds, pointers, memory, floating point exceptions) and the source line in the error messages. The model is much slower.
+
 The `chymroff` binary file will be created in the `bin` directory. The `run` directory contains example namelist files.
 
 ### Create the static file
