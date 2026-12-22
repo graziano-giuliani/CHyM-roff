@@ -26,6 +26,7 @@
  tdninp = 'input/runoff', ! Input file directory and prefix
  tdnini = 'january_mean.nc',
  tdnstk = 'chym_stk.nc',
+ tdnres = 'reservoirs.txt',   ! reservoir table, ' ' = no reservoirs
 /
 
 &outparam
@@ -36,9 +37,9 @@
 /
 
 &timeparam
- sdate = 1990010100, ! Start date in YYYYMMDDHH
- edate = 1991123100, ! Final date in YYYYMMDDHH
- calendar = 'gregorian',
+ sdate = 1970010100, ! Start date in YYYYMMDDHH
+ edate = 2024123100, ! Final date in YYYYMMDDHH
+ calendar = 'proleptic_gregorian',
 /
 
 ! Optional: global attributes of the output files (CORDEX style).

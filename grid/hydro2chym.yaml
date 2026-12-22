@@ -79,7 +79,7 @@ velocity:
   alpha: 0.0015
   beta: 0.050
   gamma: 0.3333333
-  channel_n: 0.010       # smaller: faster rivers
+  channel_n: 0.01016     # smaller: faster rivers
   hillslope_factor: 1.6  # multiplies the table; larger: slower hillslopes
   min_area: 100.0
   max_velocity: 5.0     # m/s, upper limit; null for no limit
