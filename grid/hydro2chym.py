@@ -491,8 +491,11 @@ def find_seas(d8, cls, seas, barriers, west, north):
     # be some pixels inland. It belongs to the nearest sea, small ponds apart.
     size = np.bincount(label.ravel())
     size[0] = 0
+    big = size >= MINSEA
+    big[ids] = True             # a sea given in the configuration, any size
+    big[0] = False
     dist, (jw, iw) = ndimage.distance_transform_edt(
-        size[label] < MINSEA, return_indices=True)
+        ~big[label], return_indices=True)
     near = sea[jw, iw]
     del jw, iw
     outlet = (cls == 2) & (d8 == 0) & near

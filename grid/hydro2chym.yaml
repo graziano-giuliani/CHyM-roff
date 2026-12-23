@@ -24,6 +24,7 @@ seas:
   Marmara: [28.2, 40.75]
   Black Sea: [34.0, 43.0]
   Azov: [36.8, 46.0]
+  Ambracian Gulf: [20.95, 38.97]   # cut from the Ionian at 15": Arachthos, Louros
 
 # Barriers are boxes [west, east, south, north] where the water is cut. A thin
 # box from coast to coast is enough; it can extend over land or out of the
