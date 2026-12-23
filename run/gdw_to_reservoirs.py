@@ -43,14 +43,26 @@ not in GDW: evap_mm_yr (net open-water evaporation; EVAP_MED / EVAP_BS
            the operational year: OPMON_BS for snowmelt-fed Black Sea rivers,
            OPMON_MED for rain-fed Mediterranean ones).
 
+Basin check (--basins, default ../grid/hydro2chym.yaml): near a divide the
+best cell of the CHyM grid can drain to the coupled seas while the dam does
+not. Each dam is followed downstream from its position on the river network
+(LONG_RIV/LAT_RIV, which is on the HydroSHEDS 15 arc-second network) with
+the 15" flow directions of the configuration of the static file, and the seas
+are found as hydro2chym.py does (same seeds and barriers). Dams ending in
+another sea, an inland sink or out of the grid are written commented out
+(CHECK BASIN). --basins "" skips the check.
+
 Usage:
   python3 gdw_to_reservoirs.py GDW_barriers_v1_0.txt chym_stk.nc reservoirs.txt
           [--min-cap 1000] [--only NAME1,NAME2,...] [--gsw]
           [--before1985 1900] [--polygons GDW_reservoirs_v1_0.shp]
+          [--basins ../grid/hydro2chym.yaml] [--keep Danube]
 """
 
 import argparse
+import os
 import re
+import sys
 from collections import defaultdict
 
 import numpy as np
@@ -80,6 +92,49 @@ def gc_km(la1, lo1, la2, lo2):
     p1, p2 = np.radians(la1), np.radians(la2)
     a = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lo2 - lo1) / 2) ** 2
     return 2 * 6371.0 * np.arcsin(np.sqrt(np.minimum(a, 1.0)))
+
+
+def basin_check(cfgfile, lons, lats):
+    """For each point: True if it drains to the seas of the hydro2chym.py
+    configuration at 15 arc-seconds, False if it drains elsewhere, None if
+    it is not on the network; and the end point of the path."""
+    import yaml
+    base = os.path.dirname(os.path.abspath(cfgfile))
+    sys.path.insert(0, base)
+    import hydro2chym as h
+    cfg = yaml.safe_load(open(cfgfile))
+    g = cfg["grid"]
+    west, east, south, north = (float(g[k]) for k in ("west", "east", "south", "north"))
+    nx, ny = round((east - west) * h.PPD), round((north - south) * h.PPD)
+    full = lambda p: os.path.join(base, p)
+    d8, _ = h.read_window(full(cfg["hydrosheds"]["dir"]), west, north, nx, ny)
+    cls, _ = h.read_window(full(cfg["hydrosheds"]["msk"]), west, north, nx, ny)
+    _, wet = h.find_seas(d8, cls, cfg["seas"], cfg.get("barriers"), west, north)
+    del cls
+    nxt = h.pixel_downstream(d8)
+    del d8
+    wet = wet.ravel()
+    res, ends = [], []
+    for lo, la in zip(lons, lats):
+        j, i = int((north - la) * h.PPD), int((lo - west) * h.PPD)
+        if not (0 <= j < ny and 0 <= i < nx):
+            res.append(False)
+            ends.append((lo, la))
+            continue
+        k = j * nx + i
+        if nxt[k] == -1:                       # not on the network
+            res.append(None)
+            ends.append((lo, la))
+            continue
+        for _ in range(nx * ny):
+            n = nxt[k]
+            if n < 0:
+                break
+            k = n
+        jj, ii = divmod(int(k), nx)
+        ends.append((west + (ii + 0.5) / h.PPD, north - (jj + 0.5) / h.PPD))
+        res.append(bool(nxt[k] == -2 and wet[k]))
+    return res, ends
 
 
 def gsw_new_fraction(geom):
@@ -125,7 +180,14 @@ def main():
                     help="year0 of the dams built before 1985 with no year (default 1900)")
     ap.add_argument("--polygons", default="GDW/GDW_v1_0_shp/GDW_reservoirs_v1_0.shp",
                     help="GDW reservoir polygons, for --gsw")
+    ap.add_argument("--basins", default="../grid/hydro2chym.yaml",
+                    help="hydro2chym.py configuration of the static file, for the "
+                         "15 arc-second basin check ('' to skip it)")
+    ap.add_argument("--keep", default="",
+                    help="comma-separated EXCLUDE basins to keep (e.g. Danube)")
     a = ap.parse_args()
+    keep = {k.strip().lower() for k in a.keep.split(",") if k.strip()}
+    exclude = [e for e in EXCLUDE if e[0].lower() not in keep]
 
     d = pd.read_csv(a.gdw, low_memory=False, encoding="latin-1").replace(-99, np.nan)
     d["lon"] = d["LONG_RIV"].fillna(d["LONG_DAM"])
@@ -134,6 +196,15 @@ def main():
     if a.only:
         names = [n.strip().lower() for n in a.only.split(",")]
         d = d[d["DAM_NAME"].fillna("").str.lower().isin(names)]
+    d = d.reset_index(drop=True)
+    if a.basins and os.path.exists(a.basins):
+        print(f"basin check at 15 arc-seconds with {a.basins}")
+        d["b15"], d["end15"] = basin_check(a.basins, d["lon"].to_numpy(), d["lat"].to_numpy())
+    else:
+        if a.basins:
+            print(f"no {a.basins}: basin check skipped")
+        d["b15"], d["end15"] = None, None
+    n15 = 0
 
     with Dataset(a.stk) as s:
         lon = np.asarray(s["lon"][:], float)
@@ -165,7 +236,7 @@ def main():
         return (j, i), None
 
     excl = []
-    for label, elo, ela in EXCLUDE:
+    for label, elo, ela in exclude:
         dd = gc_km(ela, elo, lat, lon)
         dd = np.where(routed, dd, np.inf)
         cand = dd <= 50
@@ -185,6 +256,8 @@ def main():
         j, i = np.unravel_index(np.argmin(score), score.shape)
         (oj, oi), sea = outlet(j, i)
         if sea != 1:
+            if r["b15"]:
+                n15 += 1                       # drains there at 15", not from this cell
             continue                           # not draining to the coupled sea
         blacksea = lon[oj, oi] > 27.3 and lat[oj, oi] > 40.95 and not (
             lon[oj, oi] < 29.3 and lat[oj, oi] < 41.2)
@@ -210,6 +283,13 @@ def main():
             gdw_id=int(r["GDW_ID"]), yearsrc="",
             year_txt=str(r["YEAR_TXT"]) if isinstance(r["YEAR_TXT"], str) else "")
         row["dist"] = dist[j, i]
+        if r["b15"] is False and not row["excluded"]:
+            elo, ela = r["end15"]
+            row["excluded"] = (f"CHECK BASIN: at 15 arc-seconds it drains to "
+                               f"{elo:.2f} {ela:.2f}, not to the coupled seas")
+            print(f"commented out {row['name']}: drains to {elo:.2f} {ela:.2f} at 15 arc-seconds")
+            rows.append(row)                   # listed, but takes no cell
+            continue
         if (j, i) in seen:
             k = seen[(j, i)]
             if row["cap"] > rows[k]["cap"]:
@@ -218,6 +298,9 @@ def main():
         seen[(j, i)] = len(rows)
         rows.append(row)
 
+    if n15:
+        print(f"{n15} dams drain to the coupled seas at 15 arc-seconds but their "
+              "best CHyM cell does not: not in the table")
     rows.sort(key=lambda r: (r["sea"], r["river"], -r["upa"]))
     polys = {}
     undated = [r["gdw_id"] for r in rows if r["noyear"] and not r["excluded"]]
