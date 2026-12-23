@@ -82,6 +82,7 @@ __pycache__/
 
 # Files written by the plotting and calibration scripts
 /run/*.txt
+!/run/reservoirs.txt
 /run/*_catalogue.txt
 /run/*_stations.txt
 /run/*_climatology.png
