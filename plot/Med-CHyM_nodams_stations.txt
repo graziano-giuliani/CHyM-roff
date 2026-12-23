@@ -2,11 +2,11 @@
 # grdc_id | river | station | GRDC lat lon area | model i j lat lon area | dist_km | area_ratio | obs years used | mean obs | mean model | ratio | r_seasonal | r_monthly | KGE | regulated
 6742900 | DANUBE RIVER | CEATAL IZMAIL | 45.217 28.717 807000 | 714 364 45.225 28.725 778032 | 1.1 | 0.96 | GRDC (1991-01 to 1991-12, 12 months) | 6371.2 | 6052.1 | 0.95 | 0.88 | nan | nan | True
 6348800 | FIUME PO | PONTELAGOSCURO | 44.883 11.600 70091 | 371 357 44.875 11.575 71821 | 2.2 | 1.02 | GRDC (1991-01 to 1991-12, 11 months) | 1431.3 | 1223.6 | 0.85 | nan | nan | nan | True
-6139395 | RHONE | TARASCON | 43.787 4.652 95590 | 233 335 43.775 4.675 95458 | 2.3 | 1.00 | GRDC (1991-01 to 1991-12, 12 months) | 1375.8 | 1251.7 | 0.91 | 0.26 | nan | nan | False
-6226800 | RIO EBRO | TORTOSA | 40.813 0.521 84230 | 150 276 40.825 0.525 83955 | 1.4 | 1.00 | GRDC (1991-01 to 1991-12, 12 months) | 295.4 | 313.2 | 1.06 | 0.81 | nan | nan | True
-6978250 | DON | RAZDORSKAYA | 47.541 40.647 378000 | 952 410 47.525 40.625 378936 | 2.4 | 1.00 | GRDC, no overlap: all data (1952 to 2022, 828 months) | 642.4 | 1280.0 | 1.99 | 0.55 | nan | nan | True
-6680800 | DNIEPER | DNEPR POWER PLANT | 47.920 35.150 463000 | 842 418 47.925 35.125 469178 | 1.9 | 1.01 | GRDC, no overlap: all data (1955 to 1984, 360 months) | 1515.1 | 2237.6 | 1.48 | 0.69 | nan | nan | True
+6139395 | RHONE | TARASCON | 43.787 4.652 95590 | 233 335 43.775 4.675 95458 | 2.3 | 1.00 | GRDC (1991-01 to 1991-12, 12 months) | 1375.8 | 1252.4 | 0.91 | 0.31 | nan | nan | False
+6226800 | RIO EBRO | TORTOSA | 40.813 0.521 84230 | 150 276 40.825 0.525 83955 | 1.4 | 1.00 | GRDC (1991-01 to 1991-12, 12 months) | 295.4 | 302.9 | 1.03 | 0.80 | nan | nan | True
+6978250 | DON | RAZDORSKAYA | 47.541 40.647 378000 | 952 410 47.525 40.625 378936 | 2.4 | 1.00 | GRDC, no overlap: all data (1952 to 2022, 828 months) | 642.4 | 1645.3 | 2.56 | 0.56 | nan | nan | True
+6680800 | DNIEPER | DNEPR POWER PLANT | 47.920 35.150 463000 | 842 418 47.925 35.125 469178 | 1.9 | 1.01 | GRDC, no overlap: all data (1955 to 1984, 360 months) | 1515.1 | 2227.2 | 1.47 | 0.70 | nan | nan | True
 6865600 | MARITSA RIVER | SVILENGRAD | 41.767 26.200 20857 | 663 295 41.775 26.175 20958 | 2.3 | 1.00 | GRDC, no overlap: all data (1978 to 1986, 108 months) | 103.2 | 150.4 | 1.46 | 0.20 | nan | nan | True
-6688600 | KIZILIRMAK | INOEZUEKOSACA | 41.367 35.833 75121 | 856 287 41.375 35.825 75295 | 1.2 | 1.00 | GRDC, no overlap: all data (1975 to 1986, 96 months) | 204.4 | 165.7 | 0.81 | 0.42 | nan | nan | False
-6983355 | KUBAN' | KRASNODAR | 45.033 38.977 45900 | 919 360 45.025 38.975 46033 | 0.9 | 1.00 | GRDC, no overlap: all data (1980 to 1990, 132 months) | 334.5 | 541.0 | 1.62 | 0.95 | nan | nan | False
-6781800 | DNIESTER | TIGHINA (BENDERY) | 46.831 29.471 66100 | 729 396 46.825 29.475 66583 | 0.7 | 1.01 | GRDC (1991-01 to 1991-12, 12 months) | 251.9 | 299.2 | 1.19 | 0.73 | nan | nan | False
+6688600 | KIZILIRMAK | INOEZUEKOSACA | 41.367 35.833 75121 | 856 287 41.375 35.825 75295 | 1.2 | 1.00 | GRDC, no overlap: all data (1975 to 1986, 96 months) | 204.4 | 105.0 | 0.51 | -0.61 | nan | nan | False
+6983355 | KUBAN' | KRASNODAR | 45.033 38.977 45900 | 919 360 45.025 38.975 46033 | 0.9 | 1.00 | GRDC, no overlap: all data (1980 to 1990, 132 months) | 334.5 | 536.3 | 1.60 | 0.96 | nan | nan | False
+6781800 | DNIESTER | TIGHINA (BENDERY) | 46.831 29.471 66100 | 729 396 46.825 29.475 66583 | 0.7 | 1.01 | GRDC (1991-01 to 1991-12, 12 months) | 251.9 | 217.0 | 0.86 | 0.19 | nan | nan | False
