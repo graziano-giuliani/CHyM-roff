@@ -20,18 +20,28 @@ For every GRDC station found in GRDC_DIR:
 Figures
   <prefix>_climatology.png   seasonal cycle, one panel per station
   <prefix>_timeseries.png    monthly series over the overlap period
-  <prefix>_seas.png          total discharge into the Mediterranean and the
-                             Black Sea from 'dis_sea', against literature
+  <prefix>_seas.png          total discharge into each region of the
+                             experiment (outlets by region, from 'dis_sea'),
+                             against the literature values given for it
 and a text table <prefix>_stations.txt.
+
+The experiment settings (prefix, stations, regulated rivers, regions and
+literature totals) come from the 'validation' and 'regions' sections of the
+configuration (--config, e.g. ../experiments/med.yaml); without it the
+stations are chosen automatically and all outlets form one region.
 
 GRDC input: either the ASCII files of the GRDC Data Portal (one file per
 station, '*_Q_Day.Cmd.txt' or '*_Q_Month.txt', header lines starting with
 '#') or the netCDF export (GRDC-Daily.nc / GRDC-Monthly.nc). Both can be
 mixed in GRDC_DIR.
 
-Usage: python3 plot.py   (settings below)
+Usage: python3 grdc_plot.py [--config ../experiments/med.yaml]
+                            [--model-files 'output/med_??????????.nc']
+                            [--static chym_stk.nc] [--grdc GRDC]
+                            [--first-year 1980]
 """
 
+import argparse
 import glob
 import os
 import re
@@ -45,12 +55,22 @@ import numpy as np
 import pandas as pd
 from netCDF4 import Dataset, num2date
 
+import chym_config
+
+
+def date_axis(ax):
+    """Date ticks readable for a few months as for decades of output."""
+    loc = matplotlib.dates.AutoDateLocator(minticks=4, maxticks=14)
+    ax.xaxis.set_major_locator(loc)
+    ax.xaxis.set_major_formatter(matplotlib.dates.ConciseDateFormatter(loc))
+
 # =========================================================== settings
+# defaults of the command line options (or of the 'validation' section:
+# model_files, first_year, static_file, grdc_dir)
 MODEL_FILES = "output/med_??????????.nc"   # CHyM-roff output, daily
 FIRST_YEAR = None      # first model year used, to skip the spin-up (None: all)
 STATIC_FILE = "chym_stk.nc"                # static file used by the run
 GRDC_DIR = "GRDC"                          # GRDC ASCII and/or netCDF files
-PREFIX = "Med-CHyM"
 
 SEARCH_KM = 30.0       # search radius around the station for the model cell
 DIST_WEIGHT = 0.02     # penalty per km, in units of |log(area ratio)|
@@ -61,37 +81,24 @@ MIN_YEARS = 3          # minimum overlap (valid months / 12) to restrict obs to 
                        # the same year
 NCOLS = 5
 
-# Rivers whose observed flow is strongly regulated (dams, reservoirs,
-# diversions): CHyM simulates natural flow. Matched on the GRDC river name.
-REGULATED = ("DON", "DNIEPR", "DNIEPER", "DNIPRO", "EBRO", "MARITSA",
-             "EVROS", "KIZIL", "DANUBE", "DONAU", "PO", "NILE")
-
-# Stations to plot, by GRDC number (int) or station name (string, case
-# insensitive; if a name occurs more than once the largest catchment wins).
-# Empty list: automatic choice, the most downstream station (largest
-# catchment) of every river with at least MIN_AREA km2 inside the domain.
-# The full list of stations, with the matched model cell, is written to
-# <PREFIX>_catalogue.txt whatever is chosen here.
-STATIONS = ["CEATAL IZMAIL", "PONTELAGOSCURO", "TARASCON", "TORTOSA",
-            "RAZDORSKAYA", "DNEPR POWER PLANT", "SVILENGRAD",
-            "INOEZUEKOSACA", "KRASNODAR", "TIGHINA (BENDERY)"]
+# From the 'validation' section of the configuration (see chym_config.py and
+# experiments/med.yaml): set in main().
+#   prefix         prefix of the output files
+#   regulated      words of the GRDC river names of regulated rivers (dams,
+#                  diversions): CHyM simulates natural flow
+#   stations       stations to plot, by GRDC number or station name (case
+#                  insensitive; the largest catchment wins for repeated
+#                  names); empty: the most downstream station of every river
+#                  with at least min_area km2 inside the domain
+#   cell_override  {grdc_id: [i, j]} model cell (0-based) where the
+#                  automatic match is wrong (see <prefix>_catalogue.txt)
+#   literature     {region: [km3/yr, reference]} for <prefix>_seas.png
+PREFIX = "CHyM"
+REGULATED = ()
+STATIONS = []
 MIN_AREA = 5000.0
-
-# Optional manual choice of the model cell (lon index, lat index, from 0),
-# keyed by GRDC number, for stations where the automatic match is wrong:
-# e.g. {6865600: (663, 296)}. The matched cells are in <PREFIX>_catalogue.txt.
 CELL_OVERRIDE = {}
-
-# Basin totals from 'dis_sea'. Black Sea + Azov outlets are those east of
-# 27.3E and north of 40.95N except Marmara; everything else is Mediterranean
-# (Marmara included). Literature values in km3/yr.
-def is_black_sea(lon, lat):
-    return (lon > 27.3) & (lat > 40.95) & ~((lon < 29.3) & (lat < 41.2))
-
-LITERATURE = {
-    "Mediterranean": (357.0, "Ludwig et al. 2009"),
-    "Black Sea": (400.0, "Ludwig et al. 2009"),
-}
+LITERATURE = {}
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -240,6 +247,7 @@ def match_cell(st, g):
 
 def model_series(files, cells, varname="dis"):
     """Daily series at the given (j, i) cells, read point by point."""
+    cells = list(dict.fromkeys(cells))     # two stations can share a cell
     data = {c: [] for c in cells}
     times = []
     for f in files:
@@ -262,8 +270,9 @@ def model_series(files, cells, varname="dis"):
     return out
 
 
-def sea_totals(files, bs_mask, med_mask):
-    times, bs, med = [], [], []
+def sea_totals(files, masks):
+    times = []
+    tot = {k: [] for k in masks}
     for f in files:
         with Dataset(f) as d:
             if "dis_sea" not in d.variables:
@@ -276,11 +285,11 @@ def sea_totals(files, bs_mask, med_mask):
             v = d["dis_sea"]
             for k in range(len(t)):
                 x = np.ma.filled(v[k].astype(float), 0.0)
-                bs.append(x[bs_mask].sum())
-                med.append(x[med_mask].sum())
+                for name, m in masks.items():
+                    tot[name].append(x[m].sum())
                 times.append(pd.Timestamp(str(t[k])[:19]).normalize())
     idx = pd.DatetimeIndex(times)
-    return pd.DataFrame({"Mediterranean": med, "Black Sea": bs}, index=idx).sort_index()
+    return pd.DataFrame(tot, index=idx).sort_index()
 
 
 # =========================================================== statistics
@@ -302,18 +311,39 @@ def kge(sim, obs):
 
 # =========================================================== main
 def main():
-    files = sorted(f for f in glob.glob(MODEL_FILES)
-                   if FIRST_YEAR is None or
-                   int(os.path.basename(f).rsplit("_", 1)[1][:4]) >= FIRST_YEAR)
+    global PREFIX, REGULATED, STATIONS, MIN_AREA, CELL_OVERRIDE, LITERATURE
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    chym_config.add_argument(ap)
+    ap.add_argument("--model-files", help=f"default {MODEL_FILES}")
+    ap.add_argument("--static", help=f"default {STATIC_FILE}")
+    ap.add_argument("--grdc", help=f"default {GRDC_DIR}")
+    ap.add_argument("--first-year", type=int)
+    a = ap.parse_args()
+    exp = chym_config.Experiment(a.config)
+    v = exp["validation"]
+    PREFIX = str(v["prefix"])
+    REGULATED = tuple(str(x).upper() for x in v["regulated"])
+    STATIONS = list(v["stations"])
+    MIN_AREA = float(v["min_area"])
+    CELL_OVERRIDE = {int(k): tuple(x) for k, x in v["cell_override"].items()}
+    LITERATURE = {k: tuple(x) for k, x in v["literature"].items()}
+    model_files = a.model_files or v.get("model_files", MODEL_FILES)
+    static_file = a.static or v.get("static_file", STATIC_FILE)
+    grdc_dir = a.grdc or v.get("grdc_dir", GRDC_DIR)
+    first_year = a.first_year if a.first_year is not None else v.get("first_year")
+
+    files = sorted(f for f in glob.glob(model_files)
+                   if first_year is None or
+                   int(os.path.basename(f).rsplit("_", 1)[1][:4]) >= int(first_year))
     if not files:
-        sys.exit(f"no model files match {MODEL_FILES}")
-    with Dataset(STATIC_FILE) as d:
+        sys.exit(f"no model files match {model_files}")
+    with Dataset(static_file) as d:
         g = {v: np.asarray(d[v][:]) for v in ("lon", "lat", "lus", "fdm", "dra", "aer")}
     g["routed"] = (g["lus"] != 15) & (g["fdm"] >= 1) & (g["fdm"] <= 9)
 
-    stations = read_grdc(GRDC_DIR)
+    stations = read_grdc(grdc_dir)
     if not stations:
-        sys.exit(f"no GRDC station files found in {GRDC_DIR}")
+        sys.exit(f"no GRDC station files found in {grdc_dir}")
 
     # match cells for every station, write the catalogue
     inside = []
@@ -390,6 +420,9 @@ def main():
         st["clim_m"] = climatology(ms)
         co, cm = st["clim_o"][0], st["clim_m"][0]
         st["ratio"] = cm.mean() / co.mean()
+        # June-August: the season of the irrigation and of the reservoir filling
+        st["jja_o"], st["jja_m"] = co.loc[[6, 7, 8]].mean(), cm.loc[[6, 7, 8]].mean()
+        st["ratio_jja"] = st["jja_m"] / st["jja_o"]
         st["r_seas"] = np.corrcoef(cm.values, co.values)[0, 1]
         both = pd.concat([ms, ov], axis=1, join="inner").dropna()
         if len(both) >= 24:
@@ -450,8 +483,7 @@ def main():
             ax.plot(ms.index, ms.values, color="blue", lw=1.4, label="CHyM")
             ax.set_ylim(bottom=0)
             ax.set_ylabel("m$^3$ s$^{-1}$")
-            ax.xaxis.set_major_locator(matplotlib.dates.YearLocator())
-            ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%Y"))
+            date_axis(ax)
             ax.set_title(f"{st['river'].title()} at {st['station'].title()}",
                          fontsize=10, loc="left")
             ax.legend(loc="upper right", fontsize=8)
@@ -464,24 +496,27 @@ def main():
         has_sea = "dis_sea" in d.variables and "outlet" in d.variables
         outlet = np.asarray(d["outlet"][:]) if has_sea else None
     if has_sea:
-        bs = is_black_sea(g["lon"], g["lat"]) & (outlet > 0)
-        med = ~is_black_sea(g["lon"], g["lat"]) & (outlet > 0)
-        tot = sea_totals(files, bs, med)
+        reg = exp.region(g["lon"], g["lat"])
+        masks = {r: (reg == r) & (outlet > 0) for r in exp.regions()}
+        masks = {r: m for r, m in masks.items() if m.any()}
+        tot = sea_totals(files, masks)
         if tot is not None:
             k = 86400 * 365.25 / 1e9
-            fig, axs = plt.subplots(1, 2, figsize=(14, 4.2))
-            for ax, sea in zip(axs, ("Mediterranean", "Black Sea")):
+            fig, axs = plt.subplots(1, len(masks), figsize=(7 * len(masks), 4.2),
+                                    squeeze=False)
+            for ax, sea in zip(axs.ravel(), masks):
                 monthly = tot[sea].resample("MS").mean() * k
                 running = monthly.rolling(12, center=True).mean()
                 ax.plot(monthly.index, monthly.values, color="0.6", lw=0.8,
                         label="monthly mean")
                 ax.plot(running.index, running.values, color="blue", lw=2,
                         label="12-month running mean")
-                ax.xaxis.set_major_locator(matplotlib.dates.YearLocator())
-                ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%Y"))
-                ref, src = LITERATURE[sea]
-                ax.axhline(ref, color="red", ls="--", label=f"{src}: {ref:.0f}")
-                ax.set_title(f"River discharge into the {sea}: model mean "
+                date_axis(ax)
+                if sea in LITERATURE:
+                    ref, src = LITERATURE[sea]
+                    ax.axhline(float(ref), color="red", ls="--",
+                               label=f"{src}: {float(ref):.0f}")
+                ax.set_title(f"{sea}: river discharge, model mean "
                              f"{tot[sea].mean() * k:.0f} km$^3$/yr", fontsize=10)
                 ax.set_ylabel("km$^3$ yr$^{-1}$")
                 ax.set_ylim(bottom=0)
@@ -495,7 +530,8 @@ def main():
         f.write(f"# CHyM period {period}\n")
         f.write("# grdc_id | river | station | GRDC lat lon area | model i j lat lon "
                 "area | dist_km | area_ratio | obs years used | mean obs | mean "
-                "model | ratio | r_seasonal | r_monthly | KGE | regulated\n")
+                "model | ratio | r_seasonal | r_monthly | KGE | regulated | mean obs JJA "
+                "| mean model JJA | ratio JJA\n")
         for st in rows:
             f.write(" | ".join([
                 st["id"], st["river"], st["station"],
@@ -505,7 +541,8 @@ def main():
                 st["obs_label"], f"{st['clim_o'][0].mean():.1f}",
                 f"{st['clim_m'][0].mean():.1f}", f"{st['ratio']:.2f}",
                 f"{st['r_seas']:.2f}", f"{st['r_month']:.2f}", f"{st['kge']:.2f}",
-                str(st["regulated"])]) + "\n")
+                str(st["regulated"]), f"{st['jja_o']:.1f}", f"{st['jja_m']:.1f}",
+                f"{st['ratio_jja']:.2f}"]) + "\n")
     print(f"wrote {PREFIX}_climatology.png, {PREFIX}_timeseries.png, "
           f"{PREFIX}_seas.png, {PREFIX}_stations.txt")
 

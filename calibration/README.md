@@ -76,7 +76,7 @@ are used by `run/grdc_plot.py` to evaluate a model run.
 
    ```bash
    cd calibration
-   python3 calibrate_velocity.py ../grid/chym_stk.nc ../grid/hydro2chym.yaml ../run/GRDC
+   python3 calibrate_velocity.py ../grid/chym_stk.nc ../experiments/med.yaml ../run/GRDC
    ```
 
    It needs `numpy`, `scipy`, `netCDF4`, `pyyaml` and `matplotlib`, and runs

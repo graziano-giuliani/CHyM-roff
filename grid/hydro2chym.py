@@ -17,7 +17,11 @@ number of pixels.
      enough for the DEM errors; drainage area, Manning velocity and runoff
      time as needed by CHyM.
 
-Usage: hydro2chym.py [hydro2chym.yaml]
+Usage: hydro2chym.py ../experiments/med.yaml
+
+The configuration is the experiment file (experiments/<name>.yaml, see
+experiments/template.yaml): this program reads its river grid keys and
+ignores the sections of the other tools.
 """
 
 import heapq
@@ -509,7 +513,9 @@ def find_seas(d8, cls, seas, barriers, west, north):
 
 # --------------------------------------------------------------------- main
 def main():
-    cfgfile = sys.argv[1] if len(sys.argv) > 1 else "hydro2chym.yaml"
+    if len(sys.argv) != 2:
+        sys.exit("usage: hydro2chym.py ../experiments/<name>.yaml")
+    cfgfile = sys.argv[1]
     cfg = yaml.safe_load(open(cfgfile))
     base = os.path.dirname(os.path.abspath(cfgfile))
     full = lambda p: os.path.join(base, p)

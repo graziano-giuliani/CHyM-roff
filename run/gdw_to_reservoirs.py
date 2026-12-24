@@ -9,10 +9,11 @@ For every GDW dam with at least MIN_CAP_MCM of storage:
     i.e. the best area match, nearer cells preferred on near-ties. The
     upa_km2 column then holds that cell's CHyM upstream area (the GDW value
     is kept in the comment), so mod_reservoir picks exactly the same cell;
-  * the cell is followed downstream; only dams draining to the coupled sea
-    (msk = 1: Mediterranean, Marmara, Black Sea, Azov) are kept;
+  * the cell is followed downstream; only dams draining to the coupled seas
+    (msk = 1 of the static file) are kept;
   * if two dams fall on the same CHyM cell, the larger one is kept;
-  * dams in the basins listed in EXCLUDE are written commented out, and so
+  * dams in the basins of reservoirs: exclude of the configuration are
+    written commented out (unless named in --keep), and so
     are dams for which no cell within 25 km has an upstream area within 30 %
     of the GDW catchment (to be placed by hand) and dams that cannot be
     dated.
@@ -38,25 +39,32 @@ from GDW:  lon/lat = LONG_RIV/LAT_RIV (position on the river network,
            (long-term naturalized mean discharge, HydroRIVERS; where GDW
            gives none, the CHyM 'dis' of the cell if the static file has
            it, otherwise the dam is commented out: qmean_m3s by hand).
-not in GDW: evap_mm_yr (net open-water evaporation; EVAP_MED / EVAP_BS
-           below), use_m3s (consumptive withdrawal, 0), opmon (first month of
-           the operational year: OPMON_BS for snowmelt-fed Black Sea rivers,
-           OPMON_MED for rain-fed Mediterranean ones).
+not in GDW: evap_mm_yr (net open-water evaporation) and opmon (first month
+           of the operational year: before the snowmelt or the wet season),
+           per region of the outlet (reservoirs: evap_mm_yr, opmon and
+           regions of the configuration), use_m3s (consumptive withdrawal, 0).
 
-Basin check (--basins, default ../grid/hydro2chym.yaml): near a divide the
+Experiment configuration (--config, e.g. ../experiments/med.yaml; see
+chym_config.py): regions, reservoirs (evap_mm_yr, opmon, exclude) and, for
+the basin check, the hydro2chym.py keys. Without it: one region, evap_mm_yr
+800, opmon 10, no excluded basin, no basin check.
+
+Basin check (with a --config holding the hydro2chym.py keys of the static
+file, or --basins FILE): near a divide the
 best cell of the CHyM grid can drain to the coupled seas while the dam does
 not. Each dam is followed downstream from its position on the river network
 (LONG_RIV/LAT_RIV, which is on the HydroSHEDS 15 arc-second network) with
 the 15" flow directions of the configuration of the static file, and the seas
 are found as hydro2chym.py does (same seeds and barriers). Dams ending in
 another sea, an inland sink or out of the grid are written commented out
-(CHECK BASIN). --basins "" skips the check.
+(CHECK BASIN). --no-basin-check skips it.
 
 Usage:
   python3 gdw_to_reservoirs.py GDW_barriers_v1_0.txt chym_stk.nc reservoirs.txt
           [--min-cap 1000] [--only NAME1,NAME2,...] [--gsw]
           [--before1985 1900] [--polygons GDW_reservoirs_v1_0.shp]
-          [--basins ../grid/hydro2chym.yaml] [--keep Danube]
+          [--config ../experiments/med.yaml] [--keep Danube]
+          [--basins FILE | --no-basin-check]
 """
 
 import argparse
@@ -69,13 +77,11 @@ import numpy as np
 import pandas as pd
 from netCDF4 import Dataset
 
+import chym_config
+
 OCEAN = 15
 SEARCH_KM = 25.0
 DIST_W = 0.02                      # area-mismatch units per km (= dist_w of mod_reservoir)
-EVAP_BS, EVAP_MED = 400, 800       # mm/yr, net evaporation (rough defaults)
-OPMON_BS, OPMON_MED = 3, 10        # before snowmelt / before the wet season
-# Basins left in the table but commented out: (label, lon, lat of the mouth)
-EXCLUDE = [("Danube", 29.7, 45.2)]
 
 # JRC Global Surface Water v1.4: transitions between 1984 and 2021, 10x10
 # degree tiles named after their north-west corner
@@ -100,7 +106,16 @@ def basin_check(cfgfile, lons, lats):
     it is not on the network; and the end point of the path."""
     import yaml
     base = os.path.dirname(os.path.abspath(cfgfile))
-    sys.path.insert(0, base)
+    # hydro2chym.py: in grid/ of CHyM-roff, next to the configuration or in
+    # its ../grid (CHyM_cpl has no copy: give a CHyM-roff configuration)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(here, "..", "grid"), base, os.path.join(base, "..", "grid")):
+        if os.path.isfile(os.path.join(p, "hydro2chym.py")):
+            sys.path.insert(0, p)
+            break
+    else:
+        print("hydro2chym.py not found: basin check skipped")
+        return [None] * len(lons), [None] * len(lons)
     import hydro2chym as h
     cfg = yaml.safe_load(open(cfgfile))
     g = cfg["grid"]
@@ -180,14 +195,23 @@ def main():
                     help="year0 of the dams built before 1985 with no year (default 1900)")
     ap.add_argument("--polygons", default="GDW/GDW_v1_0_shp/GDW_reservoirs_v1_0.shp",
                     help="GDW reservoir polygons, for --gsw")
-    ap.add_argument("--basins", default="../grid/hydro2chym.yaml",
+    chym_config.add_argument(ap)
+    ap.add_argument("--basins", default=None,
                     help="hydro2chym.py configuration of the static file, for the "
-                         "15 arc-second basin check ('' to skip it)")
+                         "15 arc-second basin check (default: --config)")
+    ap.add_argument("--no-basin-check", action="store_true")
     ap.add_argument("--keep", default="",
-                    help="comma-separated EXCLUDE basins to keep (e.g. Danube)")
+                    help="comma-separated excluded basins to keep (e.g. Danube)")
     a = ap.parse_args()
+    exp = chym_config.Experiment(a.config)
     keep = {k.strip().lower() for k in a.keep.split(",") if k.strip()}
-    exclude = [e for e in EXCLUDE if e[0].lower() not in keep]
+    exclude = [(name, float(lo), float(la))
+               for name, (lo, la) in exp["reservoirs"]["exclude"].items()
+               if name.lower() not in keep]
+    if a.no_basin_check:
+        a.basins = ""
+    elif a.basins is None:
+        a.basins = a.config if a.config and "hydrosheds" in exp.raw else ""
 
     d = pd.read_csv(a.gdw, low_memory=False, encoding="latin-1").replace(-99, np.nan)
     d["lon"] = d["LONG_RIV"].fillna(d["LONG_DAM"])
@@ -201,8 +225,8 @@ def main():
         print(f"basin check at 15 arc-seconds with {a.basins}")
         d["b15"], d["end15"] = basin_check(a.basins, d["lon"].to_numpy(), d["lat"].to_numpy())
     else:
-        if a.basins:
-            print(f"no {a.basins}: basin check skipped")
+        print(f"no {a.basins}: basin check skipped" if a.basins else
+              "no basin check (no --config with the hydro2chym.py keys)")
         d["b15"], d["end15"] = None, None
     n15 = 0
 
@@ -259,8 +283,7 @@ def main():
             if r["b15"]:
                 n15 += 1                       # drains there at 15", not from this cell
             continue                           # not draining to the coupled sea
-        blacksea = lon[oj, oi] > 27.3 and lat[oj, oi] > 40.95 and not (
-            lon[oj, oi] < 29.3 and lat[oj, oi] < 41.2)
+        region = exp.region(lon[oj, oi], lat[oj, oi])
         basin = next((lab for lab, o in excl if o == (oj, oi)), "")
         label = next((str(x) for x in (r["DAM_NAME"], r["RES_NAME"], r["RIVER"])
                       if isinstance(x, str) and x.strip()),
@@ -271,14 +294,14 @@ def main():
             upa=up[j, i], gupa=r["CATCH_SKM"],
             cap=r["CAP_MCM"] / 1000.0,
             surf=r["AREA_SKM"] if np.isfinite(r["AREA_SKM"]) else 0.0,
-            evap=EVAP_BS if blacksea else EVAP_MED, use=0.0,
+            evap=float(exp.by_region("reservoirs", "evap_mm_yr", region)), use=0.0,
             year=int(r["YEAR_DAM"]) if np.isfinite(r["YEAR_DAM"]) else 1900,
-            opmon=OPMON_BS if blacksea else OPMON_MED,
+            opmon=int(exp.by_region("reservoirs", "opmon", region)),
             qmean=r["DIS_AVG_LS"] / 1000.0 if np.isfinite(r["DIS_AVG_LS"]) else 0.0,
             qsrc="",
             river=str(r["RIVER"]) if isinstance(r["RIVER"], str) else "",
             use_main=str(r["MAIN_USE"]) if isinstance(r["MAIN_USE"], str) else "",
-            dor=r["DOR_PC"], sea="Black Sea" if blacksea else "Mediterranean",
+            dor=r["DOR_PC"], sea=region,
             cell=(j, i), cupa=up[j, i], excluded=basin, noyear=not np.isfinite(r["YEAR_DAM"]),
             gdw_id=int(r["GDW_ID"]), yearsrc="",
             year_txt=str(r["YEAR_TXT"]) if isinstance(r["YEAR_TXT"], str) else "")
@@ -352,12 +375,15 @@ def main():
             else:
                 print(f"dated {r['name']}: year0 {r['year']}, {r['yearsrc']}")
     with open(a.out, "w") as f:
+        per = lambda key: ", ".join(
+            f"{exp.by_region('reservoirs', key, g)} {g}" for g in exp.regions())
         f.write("# CHyM reservoir table generated from Global Dam Watch GDW_barriers_v1_0\n"
-                f"# dams with capacity >= {a.min_cap:.0f} MCM draining to the Mediterranean or Black Sea\n"
+                f"# experiment {exp.name}: dams with capacity >= {a.min_cap:.0f} MCM "
+                "draining to the coupled seas\n"
                 "# from GDW: lon lat (on the river network) cap_km3 surf_km2 year0 qmean_m3s\n"
                 "# upa_km2: CHyM upstream area of the chosen cell (GDW catchment in the comment)\n"
-                f"# defaults, NOT from GDW: evap_mm_yr ({EVAP_BS} Black Sea, {EVAP_MED} Mediterranean),\n"
-                f"#   use_m3s 0, opmon ({OPMON_BS} Black Sea, {OPMON_MED} Mediterranean)\n"
+                f"# defaults, NOT from GDW: evap_mm_yr ({per('evap_mm_yr')}),\n"
+                f"#   use_m3s 0, opmon ({per('opmon')})\n"
                 f"# year0 = {a.before1985} for the dams built before 1985 without a year "
                 "(source in the comment); lines starting with '#' are ignored\n"
                 "#\n# name lon lat upa_km2 cap_km3 surf_km2 evap_mm_yr use_m3s year0 opmon qmean_m3s\n")

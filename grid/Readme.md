@@ -7,12 +7,12 @@ scripts previously used to prepare its input.
 
 The river network is **not** computed from a smoothed coarse DEM: the 15
 arc-second flow directions of HydroSHEDS are coarsened on the model grid.
-All the settings are in the file **hydro2chym.yaml**.
+All the settings are in the experiment file **../experiments/med.yaml**.
 
 ## Quick start
 
 ```bash
-python3 hydro2chym.py hydro2chym.yaml
+python3 hydro2chym.py ../experiments/med.yaml
 ```
 
 With the settings provided, this creates the file for the Mediterranean and
@@ -50,8 +50,8 @@ Orsova for 250 km, at -18 m for the last 300 km).
 
 ## How to set up your own domain
 
-Copy `hydro2chym.yaml` to a new file, edit it following these steps, and give
-it as argument to the program. File names in it are relative to its directory.
+Copy `../experiments/template.yaml` (or `med.yaml`) to a new file, edit it following
+these steps, and give it as argument to the program. File names in it are relative to its directory.
 
 ### 1. Files
 
@@ -84,7 +84,7 @@ for the Nile above.
 
 The memory needed is about 60 bytes for each 15s pixel of the domain, whatever
 the resolution chosen: 6 GB for the Mediterranean, and some 22 GB for the Indian
-Ocean example in `hydro2chym.yaml`. The domain cannot cross the 180 degrees
+Ocean example of `../experiments/template.yaml`. The domain cannot cross the 180 degrees
 meridian.
 
 ### 3. Seas
@@ -106,7 +106,7 @@ If the ocean model covers only a **part of an ocean**, use barriers along its
 open boundaries. The river grid is in general larger than the ocean domain, to
 contain the catchments, and without barriers there would be rivers flowing
 into a sea which the ocean model does not have. A complete example for the
-Indian Ocean is in the comments of `hydro2chym.yaml`.
+Indian Ocean is `../experiments/template.yaml`.
 
 ### 5. River slope and flow velocity
 
