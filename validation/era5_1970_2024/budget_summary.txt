@@ -1,0 +1,13 @@
+# CHyM-roff 1970-2024 ERA5 test, daily budget of the whole domain, means 1972-2024 in m3/s (km3/yr = m3/s x 0.03156)
+# reservoir = reservoir evaporation; irr_unmet = consumption not available in the rivers; JJA = June-August
+case          runoff_in    to_sea  irrigat irr_unmet  met % res_evap |resid|max to_sea JJA  irr JJA unmet JJA met JJA %
+nodams          21116.3   21118.4      0.0       0.0    nan      0.0        0.3    20192.5      0.0       0.0       nan
+dams            21116.3   20936.8      0.0       0.0    nan    130.6       13.0    20371.9      0.0       0.0       nan
+irr025          21116.3   20816.8    301.7      99.0   75.3      0.0        0.5    19708.5    481.0     140.0      77.5
+irr050          21116.3   20567.3    551.1     250.2   68.8      0.0        0.4    19303.0    883.4     358.7      71.1
+irr075          21116.3   20342.7    775.8     426.1   64.5      0.0        0.4    18934.0   1249.1     614.0      67.0
+irr100          21116.3   20135.1    983.3     619.2   61.4      0.0        0.4    18592.3   1587.7     896.4      63.9
+dams_irr025     21116.3   20625.0    313.7      86.9   78.3    130.2       12.4    19878.2    501.8     119.2      80.8
+dams_irr050     21116.3   20364.2    575.4     225.8   71.8    129.8       13.0    19461.2    923.7     318.4      74.4
+dams_irr075     21116.3   20128.9    811.7     390.2   67.5    129.5       11.3    19082.5   1305.7     557.4      70.1
+dams_irr100     21116.3   19911.6   1029.8     572.8   64.3    129.2       11.5    18731.9   1659.4     824.7      66.8

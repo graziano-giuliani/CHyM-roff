@@ -1,0 +1,54 @@
+&iniparam
+ convfac = 1.0,           ! conversion factor from input data units to mm/s
+                          ! (kg m-2 s-1). 1.0 for the files created by
+                          ! era5_runoff.py and for the CORDEX output.
+                          ! Original ERA5 hourly data in m/h: 1000/3600
+ hillslope_k = 1.5,       ! days: residence time of the hillslope store
+                          ! (0 = runoff straight into the rivers)
+ mouthsep = 25.0,        ! km: river mouths closer than this are merged
+ efficiency = 1.0,        ! maximum efficiency in transfer
+ irrfrac = 1.0,           ! share of the irrigation consumption taken from
+                          ! the rivers (the rest is groundwater, not routed)
+/
+
+&inputparam
+ isread = 0,   ! 0 = initial run (no restart)
+               ! 1 = read model restart file
+ inirun = 0,   ! Initial step in the input data file fmodel or runoff
+ dstep = 24,   ! Input runoff data timestep in hours
+ step  = 300,  ! Model steps per each input timestep
+ tdninp = '../../input/runoff', ! Input file directory and prefix
+ tdnini = 'january_mean.nc',
+ tdnstk = '../../chym_stk.nc',
+ tdnres = '../../reservoirs.txt',   ! reservoir table, ' ' = no reservoirs
+ tdnirr = '../../input/irrigation_isimip3a_med005.nc',          ! irrigation consumption (isimip_irrigation.py),
+                        ! ' ' = no irrigation
+/
+
+&outparam
+ iorstfreq = 1,         ! 0 = no restart files
+                        ! 1 = yearly restart files
+                        ! 2 = monthly restart files
+ tdnsim = 'output/med', ! Output file directory and prefix
+/
+
+&timeparam
+ sdate = 1970010100, ! Start date in YYYYMMDDHH
+ edate = 2024123100, ! Final date in YYYYMMDDHH
+ calendar = 'proleptic_gregorian',
+/
+
+! Optional: global attributes of the output files (CORDEX style).
+! Empty entries are not written.
+&metadata
+ institution = 'Abdus Salam International Centre for Theoretical Physics, Trieste, Italy',
+ institute_id = 'ICTP',
+ contact = ' ',
+ project_id = 'CORDEX',
+ domain = 'MED-12',
+ driving_model_id = 'ECMWF-ERA5',
+ driving_experiment_name = ' ',
+ experiment_id = 'evaluation',
+ references = ' ',
+ comment = ' ',
+/
