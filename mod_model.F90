@@ -19,7 +19,6 @@ module mod_model
       implicit none
       real, intent(in) :: chym_runoff(:,:)
       integer, intent(in) :: imon, iday
-      real :: rirf
       logical :: first
       data first /.true./
       save first
@@ -114,6 +113,19 @@ module mod_model
                if ( owned ) qmin = qmin - h2o_sub(j,i)
                h2o_sub(j,i) = 0.0
              end if
+             if ( has_irr ) then
+               ! Irrigation consumption, from the river (or reservoir)
+               ! storage of the cell, as far as there is water
+               dm = irrfrac*irr_dem(j,i)*deltat
+               if ( dm > 0.0 ) then
+                 if ( dm > h2o_sub(j,i) ) then
+                   if ( owned ) qiru = qiru + (dm - h2o_sub(j,i))
+                   dm = h2o_sub(j,i)
+                 end if
+                 h2o_sub(j,i) = h2o_sub(j,i) - dm
+                 if ( owned ) qirr = qirr + dm
+               end if
+             end if
              if ( res_active(resid(j,i)) ) then
                ! Dam cell: evaporation and withdrawal from the reservoir;
                ! port reports the release (the storage is not a river).
@@ -124,16 +136,7 @@ module mod_model
                port_sub(j,i) = res(resid(j,i))%dmlast / deltat
                cycle
              end if
-             if ( farm(j,i) ) then
-               rirf = irmonfac(imon)/deltat
-               ! Some water is not transmitted for irrigation
-               bwet_sub(j,i) = (1.-rirf) * h2o_sub(j,i) / chym_dx(j,i)
-               ! Evaporative loss of the water for irrigation
-               if ( owned ) qirr = qirr + irloss*rirf*h2o_sub(j,i)
-               h2o_sub(j,i) = (1.-irloss*rirf) * h2o_sub(j,i)
-             else
-               bwet_sub(j,i) = h2o_sub(j,i) / chym_dx(j,i)
-             end if
+             bwet_sub(j,i) = h2o_sub(j,i) / chym_dx(j,i)
              port_sub(j,i) = alfa(j,i) * bwet_sub(j,i)
           end if
         end do

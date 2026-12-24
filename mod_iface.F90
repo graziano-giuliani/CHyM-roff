@@ -277,7 +277,8 @@ module mod_iface
       integer :: t,i,j
       integer :: iv,k
       integer :: ii, jj, idir
-      real(8) :: qloc(7), qtot(7), store0, store1, dtin
+      real(8) :: qloc(8), qtot(8), store0, store1, dtin
+      integer :: irrmon = -1
       character(len=80) :: string, now
       integer :: lunres = 0
 
@@ -326,6 +327,11 @@ module mod_iface
         call mpi_bcast(time,nproc,mpi_integer,0,mycomm,mpierr)
         call gmafromindex(time,hour,day,month,year)
         call dataorafromday (hour,day,month,year,now)
+        ! irrigation of the month of this step (same date on all ranks)
+        if ( month /= irrmon ) then
+          call read_irrigation(year, month)
+          irrmon = month
+        end if
 
         deltat = (3600.0*dstep)/real(step)
         seaq_sub = 0.0
@@ -334,6 +340,7 @@ module mod_iface
         qout = 0.0d0
         qsink = 0.0d0
         qirr = 0.0d0
+        qiru = 0.0d0
         qmin = 0.0d0
         qres = 0.0d0
         pmean_sub = 0.0
@@ -358,8 +365,8 @@ module mod_iface
             iv = iv+1
           end do
         end do
-        qloc = [ qin, qsea, qout, qsink, qirr, qmin, qres ]
-        call mpi_reduce(qloc, qtot, 7, MPI_DOUBLE_PRECISION, MPI_SUM, &
+        qloc = [ qin, qsea, qout, qsink, qirr, qmin, qres, qiru ]
+        call mpi_reduce(qloc, qtot, 8, MPI_DOUBLE_PRECISION, MPI_SUM, &
                         0, mycomm, mpierr)
         iv = cartesian_np(myid+1)
         call mpi_gatherv(seaqsub1d_n,iv,MPI_REAL,seaq1d_n,  &
@@ -418,12 +425,12 @@ module mod_iface
           store1 = routed_storage( )
           write(6,'(1x,a)') 'CHYM - Budget (m3/s):   runoff_in    to_sea'// &
             '   out_catch     sinks  irrigat.   created     dS/dt  residual'// &
-            ' reservoir'
-          write(6,'(1x,a,9f10.1)') 'CHYM - Budget        : ', &
+            ' reservoir irr_unmet'
+          write(6,'(1x,a,10f10.1)') 'CHYM - Budget        : ', &
             qtot(1)/dtin, qtot(2)/dtin, qtot(3)/dtin, qtot(4)/dtin, &
             qtot(5)/dtin, qtot(6)/dtin, (store1-store0)/dtin, &
             (qtot(1)+qtot(6)-qtot(2)-qtot(3)-qtot(4)-qtot(5)-qtot(7) - &
-             (store1-store0))/dtin, qtot(7)/dtin
+             (store1-store0))/dtin, qtot(7)/dtin, qtot(8)/dtin
           write(6,'(1x,a,f12.1,a,f12.1)') 'CHYM - Discharge to sea (m3/s):', &
             sum(real(dis_sea,8)), '   of which routed:', qtot(2)/dtin
           store0 = store1

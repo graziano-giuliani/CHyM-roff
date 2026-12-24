@@ -21,6 +21,9 @@ module mod_param
   ! Reservoir table (empty: no reservoirs) and initial filling (fraction of
   ! capacity) of active reservoirs found empty at start
   character(len=256) :: tdnres = ' '
+  ! Monthly irrigation water consumption on the CHyM grid (m3/s per cell,
+  ! run/isimip_irrigation.py), ' ' = no irrigation
+  character(len=256) :: tdnirr = ' '
   ! Global attributes of the output files (namelist metadata, optional)
   character(len=256) :: title = 'CHyM-roff river discharge'
   character(len=256) :: institution = ' '
@@ -38,8 +41,6 @@ module mod_param
   character(len=256) :: filename,filenamerst,filenameqmax
   integer :: jahr1, jahr2, jahr3, jahr4
   integer :: isread, iorstfreq
-  integer :: nfarm = 0
-  integer, dimension(lntypes) :: ifarm
   integer, dimension(12) :: mesi = &
       [ 31 , 28 , 31 , 30 , 31 , 30 , 31 , 31 , 30 , 31 , 30 , 31 ]
 
@@ -48,9 +49,9 @@ module mod_param
   integer, dimension(9), parameter :: jr = [ 1, 1, 1, 0,-1,-1,-1, 0, 0]
 
   real :: efficiency = 0.95
-  real :: irloss = 0.05
-  real , dimension(12) :: irmonfac = &
-    [ 0.00, 0.00, 0.00, 0.02, 0.10, 0.15, 0.20, 0.15, 0.02, 0.00, 0.00, 0.00 ]
+  ! Share of the irrigation consumption taken from the rivers (the rest
+  ! comes from the groundwater, not represented)
+  real :: irrfrac = 1.0
 
   ! Minimum distance (km) between river outlets: river mouths closer than
   ! this are aggregated into the largest outlet nearby (as in CHyM_cpl).
@@ -68,7 +69,9 @@ module mod_param
   integer, allocatable :: fmap(:,:)
   real, allocatable :: accl(:,:)
   integer, allocatable :: luse(:,:)
-  logical, allocatable :: farm(:,:)
+  ! Irrigation consumption of the current month (m3/s per cell)
+  real, allocatable :: irr_dem(:,:)
+  logical :: has_irr = .false.
   real, allocatable :: port_sub(:,:)
   ! discharge averaged over the routing sub-steps of an input step (output)
   real, allocatable :: pmean_sub(:,:)
@@ -136,6 +139,8 @@ module mod_param
   real, allocatable :: dis_sea(:,:)
   ! Water budget of the routing over the current input step (m3)
   real(8) :: qin, qsea, qout, qsink, qirr, qmin
+  ! irrigation demand not met by the river storage (m3)
+  real(8) :: qiru
 
   integer , dimension(3) :: chunksizes
 

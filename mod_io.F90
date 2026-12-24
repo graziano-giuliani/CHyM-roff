@@ -16,6 +16,7 @@ module mod_io
   public :: read_config
   public :: read_init
   public :: read_runoff
+  public :: read_irrigation
   public :: createfile , closefile
   public :: createfile_rst
   public :: createfile_qmax
@@ -62,10 +63,10 @@ module mod_io
       integer :: iretval
       integer :: lun
 
-      namelist /iniparam/ convfac, efficiency, nfarm, ifarm, &
-              irloss, irmonfac, mouthsep, resfill, hillslope_k
+      namelist /iniparam/ convfac, efficiency, irrfrac, &
+              mouthsep, resfill, hillslope_k
       namelist /inputparam/ isread, inirun, yday, dstep, step, &
-                            tdninp, tdnini, tdnstk, tdnres
+                            tdninp, tdnini, tdnstk, tdnres, tdnirr
       namelist /outparam/ iorstfreq, tdnsim
       namelist /timeparam/ sdate, edate, calendar
       namelist /metadata/ title, institution, institute_id, contact, &
@@ -178,7 +179,7 @@ module mod_io
       if (.not. allocated(fmap)) allocate(fmap(nlc,nbc))
       if (.not. allocated(accl)) allocate(accl(nlc,nbc))
       if (.not. allocated(luse)) allocate(luse(nlc,nbc))
-      if (.not. allocated(farm)) allocate(farm(nlc,nbc))
+      if (.not. allocated(irr_dem)) allocate(irr_dem(nlc,nbc))
       if (.not. allocated(port)) allocate(port(nlc,nbc))
       if (.not. allocated(port_out)) allocate(port_out(nlc,nbc))
 #ifdef RUNOFF
@@ -353,11 +354,6 @@ module mod_io
             chym_dx(i,j) = geodistance(chym_lat(i,j),chym_lon(i,j), &
                    chym_lat(i+ir(idir),j+jr(idir)),                 &
                    chym_lon(i+ir(idir),j+jr(idir)))
-            if ( any(ifarm(1:nfarm) == luse(i,j) ) ) then
-              farm(i,j) = .true.
-            else
-              farm(i,j) = .false.
-            end if
           end if
         end do
       end do
@@ -1202,6 +1198,68 @@ module mod_io
 
       end subroutine read_runoff
 
+      ! Irrigation consumption of a month (m3/s per cell) from tdnirr; a
+      ! year not in the file takes the same month of the nearest year.
+      ! Root reads, all ranks get the field.
+      subroutine read_irrigation(yr, mon)
+      use netcdf
+      integer, intent(in) :: yr, mon
+      integer, save :: ncid = -1, varid, nt = 0, lastrec = -1
+      integer, allocatable, save :: fyear(:), fmonth(:)
+      integer :: k, rec, dimid, vid, best
+      character(len=nf90_max_name) :: dname
+      irr_dem = 0.0
+      has_irr = ( len_trim(tdnirr) > 0 )
+      if ( .not. has_irr ) return
+      if ( myid == 0 ) then
+        if ( ncid < 0 ) then
+          call nio_check(nf90_open(trim(tdnirr), nf90_nowrite, ncid))
+          call nio_check(nf90_inq_varid(ncid, 'irr', varid))
+          call nio_check(nf90_inq_dimid(ncid, 'time', dimid))
+          call nio_check(nf90_inquire_dimension(ncid, dimid, dname, nt))
+          call nio_check(nf90_inq_dimid(ncid, 'lon', dimid))
+          call nio_check(nf90_inquire_dimension(ncid, dimid, dname, k))
+          if ( k /= nlc ) then
+            print *, 'Irrigation file: lon size ', k, ' static file ', nlc
+            call mpi_abort(mycomm, 1, mpierr)
+          end if
+          call nio_check(nf90_inq_dimid(ncid, 'lat', dimid))
+          call nio_check(nf90_inquire_dimension(ncid, dimid, dname, k))
+          if ( k /= nbc ) then
+            print *, 'Irrigation file: lat size ', k, ' static file ', nbc
+            call mpi_abort(mycomm, 1, mpierr)
+          end if
+          allocate(fyear(nt), fmonth(nt))
+          call nio_check(nf90_inq_varid(ncid, 'year', vid))
+          call nio_check(nf90_get_var(ncid, vid, fyear))
+          call nio_check(nf90_inq_varid(ncid, 'month', vid))
+          call nio_check(nf90_get_var(ncid, vid, fmonth))
+          print *, 'Irrigation from ', trim(tdnirr), ': ', fyear(1), &
+                   ' to ', fyear(nt), ', river share ', irrfrac
+        end if
+        rec = 0
+        best = huge(1)
+        do k = 1, nt
+          if ( fmonth(k) == mon .and. abs(fyear(k)-yr) < best ) then
+            best = abs(fyear(k)-yr)
+            rec = k
+          end if
+        end do
+        if ( rec == 0 ) then
+          print *, 'Irrigation file: no month ', mon
+          call mpi_abort(mycomm, 1, mpierr)
+        end if
+        if ( best > 0 .and. rec /= lastrec ) then
+          print *, 'Irrigation of ', yr, mon, ' taken from ', fyear(rec)
+        end if
+        lastrec = rec
+        call nio_check(nf90_get_var(ncid, varid, irr_dem, &
+             start = [ 1, 1, rec ], count = [ nlc, nbc, 1 ]))
+        where ( irr_dem < 0.0 .or. irr_dem > 1.0e10 ) irr_dem = 0.0
+      end if
+      call mpi_bcast(irr_dem(1,1), nbc*nlc, MPI_REAL, 0, mycomm, mpierr)
+      end subroutine read_irrigation
+
       subroutine read_rec(ifile, key, value, pname)
       implicit none
 !
@@ -1358,6 +1416,10 @@ module mod_io
     call put_text('creation_date', now)
     call put_text('static_file', tdnstk)
     call put_text('reservoir_table', tdnres)
+    call put_text('irrigation_file', tdnirr)
+    if ( len_trim(tdnirr) > 0 ) &
+      call nio_check(nf90_put_att(ncid, nf90_global, 'irrigation_river_share', &
+                     irrfrac))
     call nio_check(nf90_put_att(ncid, nf90_global, 'runoff_conversion_factor', &
                    convfac))
     call nio_check(nf90_put_att(ncid, nf90_global, 'routing_steps_per_input_step', &
