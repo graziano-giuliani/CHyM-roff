@@ -66,12 +66,13 @@ __pycache__/
 *.pyc
 
 # Input data (downloaded by the user, see README.md): HydroSHEDS,
-# HydroBASINS, land use, GDW, GRDC (not redistributable), runoff
+# HydroBASINS, HydroLAKES, land use, GDW, GRDC (not redistributable), runoff
 /grid/basins/
 /grid/gbogegeo/
 /grid/hydrosheds/
 /grid/rivers/
 /run/GDW/
+/run/HydroLAKES/
 /run/GRDC/
 /run/input/
 /run/output/
@@ -83,6 +84,7 @@ __pycache__/
 # Files written by the plotting and calibration scripts
 /run/*.txt
 !/run/reservoirs.txt
+!/run/lakes.txt
 /run/*_catalogue.txt
 /run/*_stations.txt
 /run/*_climatology.png

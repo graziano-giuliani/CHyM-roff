@@ -9,6 +9,7 @@
 #
 #   cd grid; python3 hydro2chym.py ../experiments/med.yaml
 #   cd run; python3 gdw_to_reservoirs.py --config ../experiments/med.yaml ...
+#   cd run; python3 hydrolakes_to_lakes.py --config ../experiments/med.yaml ...
 #   cd run; python3 isimip_irrigation.py --config ../experiments/med.yaml ...
 #   cd run; python3 grdc_plot.py --config ../experiments/med.yaml
 experiment: MED
@@ -230,6 +231,25 @@ reservoirs:
     Black Sea: 3           #   before the snowmelt
   exclude:
     Danube: [29.7, 45.2]
+
+# hydrolakes_to_lakes.py: natural lakes of HydroLAKES (types 1 and 3; the
+# reservoirs are in the dam table) of at least min_area_km2, with the
+# outflow of WaterGAP (active depth depth_m, coefficient k_day). Lakes at
+# the river mouth, or not higher than coastal_m (lagoons, limans), are left
+# out; exclude: basins without lakes (outlet [lon, lat]).
+lakes:
+  min_area_km2: 20.0
+  depth_m: 5.0
+  k_day: 0.03             # WaterGAP 0.01: too smooth below most lakes
+                           #   (1970-2024 test, validation/lakes_1970_2024)
+  evap_mm_yr:              # net evaporation from the lake surface. 0: the
+    default: 0.0           #   precipitation minus evaporation of the lakes,
+                           #   left to the land model, is not routed
+  coastal_m: 2.0
+  keep: [Scutari, Ulubat]  # real lakes, HydroLAKES elevation 1 m (5-7 m)
+  max_fill: 2.0            # flow-through lakes (storage at the mean inflow
+                           #   above max_fill * Smax) are left out
+  exclude: {}
 
 # isimip_irrigation.py: the demand of a cell is taken from the river with
 # the largest upstream area within supply_km; areas without irrigation

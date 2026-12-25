@@ -7,6 +7,7 @@
 #
 #   cd grid; python3 hydro2chym.py ../experiments/<name>.yaml
 #   cd run; python3 gdw_to_reservoirs.py --config ../experiments/<name>.yaml ...
+#   cd run; python3 hydrolakes_to_lakes.py --config ../experiments/<name>.yaml ...
 #   cd run; python3 isimip_irrigation.py --config ../experiments/<name>.yaml ...
 #   cd run; python3 grdc_plot.py --config ../experiments/<name>.yaml
 #
@@ -238,6 +239,20 @@ reservoirs:
     default: 1500
   opmon:                   # first month of the operational year:
     default: 6             #   before the wet season (monsoon)
+  exclude: {}
+
+# hydrolakes_to_lakes.py: natural lakes of HydroLAKES of at least
+# min_area_km2 with the WaterGAP outflow (active depth depth_m, coefficient
+# k_day); lakes at the river mouth or not higher than coastal_m (lagoons)
+# are left out; exclude: basins without lakes, outlet [lon, lat].
+lakes:
+  min_area_km2: 20.0
+  depth_m: 5.0
+  k_day: 0.03             # WaterGAP 0.01; 0.03 from the MED test
+  evap_mm_yr: {default: 0.0}
+  coastal_m: 2.0
+  keep: []                 # HydroLAKES names of real lakes below coastal_m
+  max_fill: 2.0            # flow-through lakes are left out
   exclude: {}
 
 # isimip_irrigation.py: the demand of a cell is taken from the river with
