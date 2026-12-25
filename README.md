@@ -17,7 +17,7 @@ from the coupler, is the `CHyM_cpl` component of RegESM.
 Contents:
 
 1. [Model description](#model-description): grid and river network,
-   equations, flow velocity, hillslope store, outlets, irrigation, dams
+   equations, flow velocity, hillslope store, outlets, irrigation, dams, lakes
 2. [Parameters and data](#parameters-and-data): every parameter, its value
    and where it comes from
 3. [Calibration and evaluation](#calibration-and-evaluation) over the
@@ -45,7 +45,9 @@ main changes made on Fabio Di Sante's version are:
 3. A hillslope linear store, which delays the runoff before it enters the
    rivers.
 4. The large dams, with the release rule of Hanasaki et al. (2006) and the
-   data of the Global Dam Watch database (Lehner et al., 2024).
+   data of the Global Dam Watch database (Lehner et al., 2024), and the
+   natural lakes of HydroLAKES (Messager et al., 2016) with the outflow of
+   WaterGAP (Döll et al., 2003).
 5. The irrigation withdrawal, from the ISIMIP irrigation water consumption.
 6. The aggregation of the river mouths into outlets for the ocean model, and
    prescribed discharges for the rivers outside the domain (the Nile).
@@ -234,7 +236,12 @@ model. River mouths closer than `mouthsep` (25 km) are aggregated: the
 largest mouths become outlets first, and every other mouth sends its water to
 the nearest one. The outlets are at least `mouthsep` apart, so that the
 coupler of RegESM keeps them all. The output variable `dis_sea` is the mean
-discharge of each outlet over the input time step.
+discharge of each outlet over the input time step. The mouths are ranked by
+the long-term mean discharge `dis` of the static file, or by their drained
+area without it. In the coupled model (CHyM_cpl) the mean discharge of each
+outlet also sets the radius over which RegESM spreads the river on the ocean
+surface: `dis` is added to the static file from a run of CHyM-roff (see
+"Add the mean discharge to the static file").
 
 The Nile basin cannot be in the grid. Its discharge is prescribed, from a
 monthly climatology of the discharge to the sea of the Med-CORDEX phase 3
@@ -297,6 +304,36 @@ The reservoirs found empty at the start (cold start, or a restart without
 them) are filled to the fraction `resfill` of their capacity. The data of the
 dams are from the Global Dam Watch database (Lehner et al., 2024).
 
+### Natural lakes (optional)
+
+The natural lakes damp the floods and sustain the low flows of the rivers
+downstream: the Rhône below Lake Geneva, the Adda, Mincio and Oglio below the
+Alpine lakes, the Drin and Bojana below Lake Scutari. A lake is placed, like a
+dam, on the river cell of its outlet, whose storage becomes the active storage
+<i>S</i> of the lake (the water below the outlet level is not modelled). Its
+outflow is the one of the WaterGAP model (Döll et al., 2003):
+
+```math
+Q = k\, S \left(\frac{S}{S_{max}}\right)^{1.5} \qquad S_{max} = A\, d
+```
+
+with <i>A</i> the lake area, <i>d</i> = 5 m the active depth and <i>k</i> = 0.03
+d<sup>−1</sup> (`k_day` of the experiment file; WaterGAP uses 0.01 d<sup>−1</sup>,
+which makes the flow too smooth below most lakes of the Mediterranean test,
+see `validation/lakes_1970_2024`). The response time of a lake, <i>S</i>/(2.5
+<i>Q</i>), is 1/(2.5 <i>k</i>) ≈ 13 days for a lake at <i>S<sub>max</sub></i>,
+longer when the inflow is small for the lake, and shorter for a small lake on
+a large river, as for a weir. An empty lake (cold start) is filled to the
+storage of equilibrium with its mean inflow, <i>S<sub>max</sub></i>
+(<i>Q̄</i>/<i>k S<sub>max</sub></i>)<sup>0.4</sup>. The lakes are listed in a
+second table (`tdnlak` in the namelist), made by `run/hydrolakes_to_lakes.py`
+from HydroLAKES: the lakes regulated by a dam of the reservoir table (Lake
+Maggiore by the Miorina dam) are left to the dam, the lagoons and the delta
+lakes open to the sea are left out, and so are the lakes too small for the
+discharge of their river (flow-through). The net evaporation from the lake
+surface can be given in the table; it is 0 by default, as the water balance
+of the lakes is left to the land model.
+
 ### Water budget
 
 At each input step the model prints the budget of the routed water, as mean
@@ -327,6 +364,7 @@ losses and the unmet irrigation demand are reported separately.
 | `efficiency` | 1.0 | namelist | no loss in the transfer |
 | `irrfrac` | 0.75 | namelist | share of the irrigation from the rivers; tuned with the GRDC summer discharge, 1970-2024 (25% groundwater; Siebert et al., 2010: 20-50%) |
 | `resfill` | 0.5 | namelist | initial filling of the empty reservoirs |
+| lake <i>d</i>, <i>k</i> | 5 m, 0.03 d⁻¹ | lake table | WaterGAP (Döll et al., 2003: 0.01 d⁻¹); <i>k</i> from the 1970–2024 test |
 | `convfac` | 1.0 | namelist | runoff in mm/s (kg m⁻² s⁻¹); 1000/3600 for ERA5 in m/h |
 
 ### Datasets
@@ -337,6 +375,8 @@ losses and the unmet irrigation demand are reported separately.
 | GLCC v2, Global Ecosystems legend, 30" | land use, hillslope roughness | Loveland et al. (2000), [doi:10.5066/F7GB230D](https://doi.org/10.5066/F7GB230D) |
 | GRDC daily discharge | calibration of <i>n<sub>c</sub></i> and <i>k</i>, evaluation | Global Runoff Data Centre, https://portal.grdc.bafg.de |
 | Global Dam Watch v1.0 | dams and reservoirs | Lehner et al. (2024) |
+| HydroLAKES v1.0, pour points | natural lakes | Messager et al. (2016), https://www.hydrosheds.org |
+| ISIMIP irrigation ensemble | irrigation water consumption | [doi:10.5281/zenodo.25573177](https://doi.org/10.5281/zenodo.25573177) |
 | ERA5 daily runoff | test and calibration runs | Hersbach et al. (2020) |
 | Med-CORDEX phase 3 protocol | Nile discharge climatology | Somot et al. (2023) |
 | RivDIS v1.1 | monthly discharge at the mouths, for checks | Vörösmarty et al. (1998) |
@@ -426,10 +466,14 @@ stations the model/observed mean and the monthly KGE):
 In both seas the discharge is larger in the 1970s than afterwards. The
 irrigation takes 25 km³/yr from the rivers (1300 m³/s in June-August); it
 brings the summer discharge of the Po, Ebro and Segre close to the
-observations. The tuning of `irrfrac`, the water budgets and all the figures
-and tables are in the [validation](validation/README.md) directory.
+observations. The natural lakes smooth the discharge below them (daily KGE
+of the Rhône below Lake Geneva from 0.12 to 0.42, of the Adda below Lake Como
+from 0.29 to 0.54) and leave the scores of the main stations unchanged; the
+figure is the run with dams, irrigation and lakes. The tuning of `irrfrac`
+and of the lake outflow, the water budgets and all the figures and tables
+are in the [validation](validation/README.md) directory.
 
-![Seasonal cycle of the discharge at the main GRDC stations, model and observations, dams and irrigation, 1972-2024](validation/era5_1970_2024/dams_irr075/Med-CHyM_climatology.png)
+![Seasonal cycle of the discharge at the main GRDC stations, model and observations, dams, irrigation and natural lakes, 1972-2024](validation/lakes_1970_2024/lakes_k0.03/Med-CHyM_climatology.png)
 
 ### Remaining errors
 
@@ -604,6 +648,20 @@ The GDW database is distributed under the [CC BY 4.0](http://creativecommons.org
 
 > Lehner, B., Beames, P., Mulligan, M., Zarfl, C., De Felice, L., van Soesbergen, A., Thieme, M., Garcia de Leaniz, C., Anand, M., Belletti, B., Brauman, K.A., Januchowski-Hartley, S.R., Lyon, K., Mandle, L., Mazany-Wright, N., Messager, M.L., Pavelsky, T., Pekel, J.-F., Wang, J., Wen, Q., Wishart, M., Xing, T., Yang, X., Higgins, J. (2024): The Global Dam Watch database of river barrier and reservoir information for large-scale applications. *Scientific Data*, 11, 1069. [doi:10.1038/s41597-024-03752-9](https://doi.org/10.1038/s41597-024-03752-9)
 
+### Create the lake table (optional)
+
+The natural lakes are taken from the pour points of [HydroLAKES](https://www.hydrosheds.org/products/hydrolakes) (Messager et al., 2016, CC BY 4.0). Download the file `HydroLAKES_points_v10_shp.zip` and uncompress it in `run/HydroLAKES`. The table is then made with the script `hydrolakes_to_lakes.py` (it needs the `pyogrio` python package), after the reservoir table, which it reads to leave to the dams the lakes they regulate:
+
+```bash
+cd run
+python3 hydrolakes_to_lakes.py HydroLAKES/HydroLAKES_points_v10_shp/HydroLAKES_points_v10.shp \
+    chym_stk.nc lakes.txt --config ../experiments/med.yaml --reservoirs reservoirs.txt
+```
+
+The settings are in the `lakes` section of the experiment file: the minimum area (20 km²), the active depth and the outflow coefficient, the net evaporation, the elevation below which a lake is taken for a lagoon (2 m) with the names of the real lakes to keep anyway (HydroLAKES gives Lake Scutari 1 m), and the largest storage of equilibrium with the mean inflow, in units of <i>S<sub>max</sub></i>, above which a lake is a flow-through river widening (2). Lakes are placed like the dams, on the cell with the upstream area of HydroLAKES (`Wshd_area`); the lines starting with `#` are lakes left out for a reason given at the end of the line, to check. **Like the reservoirs table, the lake table must be made again each time the static file changes.**
+
+The columns are `name lon lat upa_km2 area_km2 depth_m k_day evap_mm_yr qmean_m3s`, the mean discharge being the HydroLAKES `Dis_avg`. Set `tdnlak` to the table in the namelist. If HydroLAKES is used, please cite Messager et al. (2016).
+
 ### Create the irrigation file (optional)
 
 The irrigation consumption comes from the ensemble of the ISIMIP global water
@@ -640,6 +698,25 @@ mpirun ../bin/chymroff chymroff.namelist
 
 Similar consideration as above for the name of the namelist file. The output files will be created in the requested output path with the requested naming convention. A simple dataset which can be used to verify results is the RivDIS v1.1 available [here](https://doi.org/10.3334/ORNLDAAC/199). Example plotting script is in the run directory as `plot.py`.
 
+### Add the mean discharge to the static file
+
+The coupled model (CHyM_cpl, see its README) needs the long-term mean
+discharge `dis` in the static file, and both codes use it as the mean inflow
+of the dams and lakes of the tables without one. After a long run with the
+configuration of the coupled runs (decades; the first two years left out):
+
+```bash
+cd run
+python3 mean_discharge.py ../grid/chym_stk.nc 'output/med_??????????.nc' \
+    ../grid/chym_stk_dis.nc --first 1972 --last 2024
+```
+
+writes a copy of the static file with `dis`. For the Mediterranean it comes
+from the 1970-2024 ERA5 reference run of the validation, with dams and
+irrigation (`irrfrac` 0.75), 1972-2024 (the lakes change the mean discharge
+to the sea by less than 0.1%). Redo it whenever the static file is made anew
+with `hydro2chym.py`.
+
 ### Output files
 
 The output is written in monthly netCDF files, `PREFIX_YYYYMMDDHH.nc`, where the first file takes the start date and the next ones the first day of each month. The files follow the CF conventions, with CORDEX-like metadata:
@@ -667,6 +744,7 @@ The script `run/grdc_plot.py` compares the output with the daily or monthly disc
 * Chow, V. T. (1959): *Open-channel hydraulics*. McGraw-Hill, New York, 680 pp.
 * Coppola, E., Tomassetti, B., Mariotti, L., Verdecchia, M., Visconti, G. (2007): Cellular automata algorithms for drainage network extraction and rainfall data assimilation. *Hydrological Sciences Journal*, 52(3), 579-592. [doi:10.1623/hysj.52.3.579](https://doi.org/10.1623/hysj.52.3.579)
 * Coppola, E., Verdecchia, M., Giorgi, F., Colaiuda, V., Tomassetti, B., Lombardi, A. (2014): Changing hydrological conditions in the Po basin under global warming. *Science of the Total Environment*, 493, 1183-1196. [doi:10.1016/j.scitotenv.2014.03.003](https://doi.org/10.1016/j.scitotenv.2014.03.003)
+* Döll, P., Kaspar, F., Lehner, B. (2003): A global hydrological model for deriving water availability indicators: model tuning and validation. *Journal of Hydrology*, 270, 105-134. [doi:10.1016/S0022-1694(02)00283-4](https://doi.org/10.1016/S0022-1694(02)00283-4)
 * Eilander, D., van Verseveld, W., Yamazaki, D., Weerts, A., Winsemius, H. C., Ward, P. J. (2021): A hydrography upscaling method for scale-invariant parametrization of distributed hydrological models. *Hydrology and Earth System Sciences*, 25, 5287-5313. [doi:10.5194/hess-25-5287-2021](https://doi.org/10.5194/hess-25-5287-2021)
 * Gosling, S. N., Müller Schmied, H., et al. (2026): ISIMIP3a Simulation Data from the Global Water Sector (v1.11). ISIMIP Repository. [doi:10.48364/ISIMIP.398165.11](https://doi.org/10.48364/ISIMIP.398165.11)
 * Gosling, S. N., Müller Schmied, H., et al. (2026): ISIMIP3b Simulation Data from the Global Water Sector (v1.10). ISIMIP Repository. [doi:10.48364/ISIMIP.230418.10](https://doi.org/10.48364/ISIMIP.230418.10)
@@ -681,6 +759,7 @@ The script `run/grdc_plot.py` compares the output with the daily or monthly disc
 * Loveland, T. R., Reed, B. C., Brown, J. F., Ohlen, D. O., Zhu, Z., Yang, L., Merchant, J. W. (2000): Development of a global land cover characteristics database and IGBP DISCover from 1 km AVHRR data. *International Journal of Remote Sensing*, 21, 1303-1330. [doi:10.1080/014311600210191](https://doi.org/10.1080/014311600210191)
 * Ludwig, W., Dumont, E., Meybeck, M., Heussner, S. (2009): River discharges of water and nutrients to the Mediterranean and Black Sea: major drivers for ecosystem changes during past and future decades? *Progress in Oceanography*, 80, 199-217. [doi:10.1016/j.pocean.2009.02.001](https://doi.org/10.1016/j.pocean.2009.02.001)
 * Manning, R. (1891): On the flow of water in open channels and pipes. *Transactions of the Institution of Civil Engineers of Ireland*, 20, 161-207.
+* Messager, M. L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016): Estimating the volume and age of water stored in global lakes using a geo-statistical approach. *Nature Communications*, 7, 13603. [doi:10.1038/ncomms13603](https://doi.org/10.1038/ncomms13603)
 * Nash, J. E. (1957): The form of the instantaneous unit hydrograph. *IAHS Publication* 45, 114-121.
 * Nixon, S. W. (2003): Replacing the Nile: are anthropogenic nutrients providing the fertility once brought to the Mediterranean by a great river? *Ambio*, 32, 30-39.
 * Oki, T., Sud, Y. C. (1998): Design of Total Runoff Integrating Pathways (TRIP), a global river channel network. *Earth Interactions*, 2, 1-37.

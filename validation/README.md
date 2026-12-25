@@ -11,6 +11,8 @@ The directory holds:
 * **`era5_1970_2024/`**: the reference runs 1970-2024 with the ERA5 daily
   runoff, without and with the dams and the irrigation, and the tuning of
   `irrfrac`;
+* **`lakes_1970_2024/`**: the same with the natural lakes, and the choice of
+  their outflow coefficient;
 * **the calibration files** of the channel velocity and the hillslope store;
 * **the 1990-1991 confirmation run** that chose the static file and the
   hillslope store.
@@ -175,6 +177,73 @@ loads the argo environment: adapt it to your site.
    `tune.yaml` from 1972.
 4. `budget_summary.py`, `budget_monthly.py` and `tune_summary.py` read the
    run logs and the station tables.
+
+## Natural lakes 1970-2024 (`lakes_1970_2024/`)
+
+The HydroLAKES natural lakes (`run/lakes.txt`, WaterGAP outflow) tested
+with three outflow coefficients, `k_day` = 0.01 (the WaterGAP value), 0.03
+and 0.1 d⁻¹, on top of the reference `dams_irr075` (dams, irrigation with
+`irrfrac` 0.75). The reference was run again with the same executable and
+gives the same budget and scores as `era5_1970_2024/dams_irr075`. The
+tested table, `setup/lakes_tested.txt`, has 50 active lakes; the table made
+with `k_day` 0.03, now in `run/lakes.txt`, has two more (floodplain lakes of
+the lower Prut and of the Kuban, which pass the flow-through test with the
+faster outflow).
+
+### Files
+
+- `lakes_k0.01/`, `lakes_k0.03/`, `lakes_k0.1/`: namelist, monthly budget,
+  station tables and figures of `run/grdc_plot.py` (as in
+  `era5_1970_2024/`). The figure of the main README is
+  `lakes_k0.03/Med-CHyM_climatology.png`.
+- `lake_daily.txt`: daily scores 1972-2024 at the 16 GRDC stations (at least
+  500 km²) downstream of a lake draining at least 10% of their area.
+- `como_po_rhone.txt`: daily scores of the Adda at the Lake Como outlet, the
+  Po at Pontelagoscuro and the Rhône at Tarascon.
+- `stations_summary.txt`, `budget_summary.txt`: the 10 main stations, the
+  73 tuning stations and the domain budget of the four cases.
+- `setup/`: the scripts (see Reproduce).
+
+### Results
+
+Daily scores at the 16 stations below the lakes (medians; CV ratio: model
+over observed coefficient of variation, 1 is right):
+
+| case | r | KGE | CV ratio | stations with a higher KGE |
+|---|---|---|---|---|
+| no lakes (`dams_irr075`) | 0.65 | 0.51 | 1.12 | - |
+| `k_day` 0.01 | 0.63 | 0.52 | 0.89 | 56% |
+| `k_day` 0.03 | 0.63 | 0.51 | 0.98 | 56% |
+| `k_day` 0.1 | 0.63 | 0.53 | 1.02 | 56% |
+
+| station (daily KGE) | no lakes | 0.01 | 0.03 | 0.1 |
+|---|---|---|---|---|
+| Rhône, Chancy (below Lake Geneva) | 0.12 | 0.47 | 0.42 | 0.34 |
+| Adda, Lake Como outlet | 0.29 | 0.55 | 0.54 | 0.51 |
+| Po, Pontelagoscuro | 0.68 | 0.75 | 0.74 | 0.73 |
+| Rhône, Tarascon | 0.70 | 0.71 | 0.71 | 0.71 |
+| Kocasu, Akcasusurluk (below Ulubat) | 0.54 | 0.41 | 0.47 | 0.52 |
+| Traun, Wels | 0.50 | 0.44 | 0.45 | 0.46 |
+
+The lakes correct the too variable flow below them; the WaterGAP coefficient
+makes it too smooth (CV ratio 0.89), and 0.1 loses a third of the gain below
+Lake Geneva, whose outflow is regulated. `k_day` = 0.03 is the default. The
+monthly scores of the main and tuning stations do not change (median KGE
+0.485 and 0.510 in all cases), and neither does the budget: the discharge to
+the sea in June-August grows by 0.6%, the largest daily residual is 12 m³/s.
+The Sió below Lake Balaton is three times the observed discharge in all
+cases: the lake loses most of its inflow by evaporation, and the net lake
+evaporation is 0 in `experiments/med.yaml`.
+
+### Reproduce
+
+As for `era5_1970_2024/`, on one argo node (4 cases of 10 MPI processes,
+about 7 hours). In a directory `run/test_lakes` with the model built in
+`src/`, `chymroff_era5.namelist` and the lake table as `lakes.txt`:
+`run_lakes.sh` writes and runs the cases, `eval_lakes.sh` runs
+`run/grdc_plot.py`, `lake_daily.py`, `daily_compare.py` (with the Adda cell
+of the Lake Como outlet set by hand), `stations_summary.py` and the budget
+scripts of `era5_1970_2024/setup` (copied to the same directory).
 
 ## Calibration
 

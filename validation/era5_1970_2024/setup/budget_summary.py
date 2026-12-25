@@ -1,4 +1,7 @@
-"""Summarise the daily CHyM budget lines of the test cases (m3/s, 1972-2024)."""
+"""Summarise the daily CHyM budget lines of the test cases (m3/s, 1972-2024).
+
+usage: budget_summary.py ROOT [FIRST [CASE ...]]
+"""
 import sys, datetime as dt
 import numpy as np
 CASES = ["nodams", "dams", "irr025", "irr050", "irr075", "irr100",
@@ -6,6 +9,8 @@ CASES = ["nodams", "dams", "irr025", "irr050", "irr075", "irr100",
 COLS = ["runoff_in", "to_sea", "out_catch", "sinks", "irrigat", "created",
         "dSdt", "residual", "reservoir", "irr_unmet"]
 root, first = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 1972
+if len(sys.argv) > 3:                      # cases given on the command line
+    CASES = sys.argv[3:]
 out = []
 out.append(f"# CHyM-roff 1970-2024 ERA5 test, daily budget of the whole domain, "
            f"means {first}-2024 in m3/s (km3/yr = m3/s x 0.03156)")

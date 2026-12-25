@@ -1,0 +1,5 @@
+# daily scores 1972-2024: r, KGE, CV model/obs, mean model/obs
+river      station                                         ref                lakes_k0.01                lakes_k0.03                 lakes_k0.1
+ADDA       LAKE COMO OUTLET (SYNTHE   0.75   0.29   1.61   0.73   0.66   0.55   1.11   0.73   0.71   0.54   1.22   0.73   0.75   0.51   1.31   0.73
+FIUME PO   PONTELAGOSCURO             0.86   0.68   1.24   0.84   0.87   0.75   1.13   0.84   0.87   0.74   1.15   0.84   0.87   0.73   1.17   0.84
+RHONE      TARASCON                   0.72   0.70   1.03   0.92   0.74   0.71   0.93   0.91   0.73   0.71   0.95   0.91   0.72   0.71   0.97   0.91
