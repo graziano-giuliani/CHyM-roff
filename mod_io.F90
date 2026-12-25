@@ -66,7 +66,7 @@ module mod_io
       namelist /iniparam/ convfac, efficiency, irrfrac, &
               mouthsep, resfill, hillslope_k
       namelist /inputparam/ isread, inirun, yday, dstep, step, &
-                            tdninp, tdnini, tdnstk, tdnres, tdnirr
+                            tdninp, tdnini, tdnstk, tdnres, tdnlak, tdnirr
       namelist /outparam/ iorstfreq, tdnsim
       namelist /timeparam/ sdate, edate, calendar
       namelist /metadata/ title, institution, institute_id, contact, &
@@ -1416,6 +1416,7 @@ module mod_io
     call put_text('creation_date', now)
     call put_text('static_file', tdnstk)
     call put_text('reservoir_table', tdnres)
+    call put_text('lake_table', tdnlak)
     call put_text('irrigation_file', tdnirr)
     if ( len_trim(tdnirr) > 0 ) &
       call nio_check(nf90_put_att(ncid, nf90_global, 'irrigation_river_share', &

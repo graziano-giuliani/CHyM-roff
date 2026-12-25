@@ -222,17 +222,17 @@ module mod_iface
       endif
       call MPI_BARRIER(mycomm,mpierr)
 
-      ! Reservoirs: locate the dams, fill the active ones found empty
-      ! (cold start, or a restart written without reservoirs), set the
-      ! first release. The root global h2o gets the same filling so that
+      ! Reservoirs and lakes: locate the dams and lakes, fill the active
+      ! ones found empty (cold start, or a restart written without them),
+      ! set the first release. The root global h2o gets the same filling so that
       ! the storage used by the budget is consistent.
-      call res_init(tdnres, sdate/1000000)
+      call res_init(tdnres, tdnlak, sdate/1000000)
       if ( nres > 0 ) then
         resadd = res_fill(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb, resfill)
         if (myid == 0) then
           resadd = res_fill(h2o, 1, nlc, 1, nbc, resfill)
           if ( resadd > 0.0d0 ) write(6,'(1x,a,f10.3,a)') &
-            'CHYM - Reservoirs initially filled with ', resadd*1.0d-9, &
+            'CHYM - Reservoirs and lakes initially filled with ', resadd*1.0d-9, &
             ' km3 (not counted in the budget)'
         end if
         if ( isread == 1 ) call res_rst_read(trim(tdnini))

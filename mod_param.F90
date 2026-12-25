@@ -21,6 +21,8 @@ module mod_param
   ! Reservoir table (empty: no reservoirs) and initial filling (fraction of
   ! capacity) of active reservoirs found empty at start
   character(len=256) :: tdnres = ' '
+  ! Natural lake table (run/hydrolakes_to_lakes.py), ' ' = no lakes
+  character(len=256) :: tdnlak = ' '
   ! Monthly irrigation water consumption on the CHyM grid (m3/s per cell,
   ! run/isimip_irrigation.py), ' ' = no irrigation
   character(len=256) :: tdnirr = ' '

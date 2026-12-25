@@ -22,6 +22,8 @@
  tdnini = 'restart.nc',
  tdnstk = 'chym_stk.nc',
  tdnres = 'reservoirs.txt',   ! reservoir table, ' ' = no reservoirs
+ tdnlak = ' ',          ! natural lake table (hydrolakes_to_lakes.py),
+                       ! ' ' = no lakes
  tdnirr = ' ',          ! irrigation consumption (isimip_irrigation.py),
                         ! ' ' = no irrigation
 /
