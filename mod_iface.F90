@@ -39,7 +39,7 @@ module mod_iface
 
     subroutine chym_init()
       implicit none
-      real(8) :: resadd
+      real(8) :: resadd, resdel
       integer :: i, i1, j1
       integer :: displacem
       integer :: is,js,ks
@@ -235,7 +235,15 @@ module mod_iface
             'CHYM - Reservoirs and lakes initially filled with ', resadd*1.0d-9, &
             ' km3 (not counted in the budget)'
         end if
-        if ( isread == 1 ) call res_rst_read(trim(tdnini))
+        if ( isread == 1 ) then
+          call res_rst_read(trim(tdnini))
+          ! state of a later date: empty the dams not built yet
+          resdel = res_unbuilt(h2o, port, h2o_sub, port_sub, &
+                               jde1gb, jde2gb, ide1gb, ide2gb)
+          if ( myid == 0 .and. resdel > 0.0d0 ) write(6,'(1x,a,f10.3,a)') &
+            'CHYM - Dams not yet built emptied of ', resdel*1.0d-9, &
+            ' km3 (not counted in the budget)'
+        end if
         call res_start(h2o_sub, jde1gb, jde2gb, ide1gb, ide2gb)
       end if
 

@@ -86,7 +86,9 @@ module mod_reservoir
       0.16d0, 0.15d0, 0.12d0, 0.08d0, 0.05d0, 0.04d0 ]
 
   public :: res_init, res_fill, res_active, res_outflow, res_update
-  public :: res_rst_write, res_rst_read
+  public :: res_rst_write, res_rst_read, res_unbuilt
+  ! year of the restart read by res_rst_read (-huge: none or unknown)
+  integer :: rst_year = -huge(1)
   public :: res_daily, res_report, res_start
 
   contains
@@ -523,9 +525,10 @@ module mod_reservoir
     use netcdf
     implicit none
     character(len=*), intent(in) :: fname
-    integer :: ncid, did, vid, n, k, m, ifound
+    integer :: ncid, did, vid, n, k, m, ifound, alen, ios
     integer, allocatable :: ci(:), cj(:)
     real(8), allocatable :: st(:,:)
+    character(len=64) :: dstart
     real(8) :: buf(4,nres)
     integer :: got(nres)
     character(len=11), parameter :: names(4) = &
@@ -535,6 +538,16 @@ module mod_reservoir
     buf = 0.0d0
     if ( myid == 0 ) then
       call rck(nf90_open(fname, nf90_nowrite, ncid))
+      ! date of the (first) record read: 'YYYY-MM-DD HH:00:00'
+      if ( nf90_inquire_attribute(ncid, nf90_global, 'date_start', &
+                                  len=alen) == nf90_noerr ) then
+        if ( alen <= len(dstart) ) then
+          dstart = ' '
+          call rck(nf90_get_att(ncid, nf90_global, 'date_start', dstart))
+          read(dstart(1:4),'(i4)',iostat=ios) rst_year
+          if ( ios /= 0 ) rst_year = -huge(1)
+        end if
+      end if
       if ( nf90_inq_dimid(ncid, 'reservoir', did) == nf90_noerr ) then
         call rck(nf90_inquire_dimension(ncid, did, len=n))
         allocate(ci(n), cj(n), st(n,4))
@@ -562,6 +575,7 @@ module mod_reservoir
       write(6,'(1x,a,i4,a,i4,a)') 'CHYM - Reservoir state restored for', &
         sum(got), ' of', count(res(:)%ic >= 0), ' dams'
     end if
+    call mpi_bcast(rst_year, 1, MPI_INTEGER, 0, mycomm, mpierr)
     call mpi_bcast(got, nres, MPI_INTEGER, 0, mycomm, mpierr)
     call mpi_bcast(buf, 4*nres, MPI_DOUBLE_PRECISION, 0, mycomm, mpierr)
     do k = 1, nres
@@ -573,6 +587,83 @@ module mod_reservoir
       res(k)%restored = .true.
     end do
   end subroutine res_rst_read
+
+  ! A run started from the state of a later date (restart of a year after
+  ! the first year of a dam that is not yet active now): the dam cell
+  ! holds the water of a reservoir that does not exist yet, which would
+  ! drain as a flood down the river. Give the cell the storage and
+  ! discharge of the first cell downstream that holds no dam or lake (a
+  ! plain river cell). Call after res_rst_read, on every rank: the root
+  ! works on the global hg, qg, and every rank copies the result into its
+  ! own hs, qs (j1:j2, i1:i2). Restarts of the same run (restart year
+  ! before year0) are not changed. Returns, on the root, the volume
+  ! removed (m3, not counted in the budget).
+  real(8) function res_unbuilt(hg, qg, hs, qs, j1, j2, i1, i2) result(removed)
+    implicit none
+    real, intent(inout) :: hg(:,:), qg(:,:)
+    integer, intent(in) :: j1, j2, i1, i2
+    real, intent(inout) :: hs(j1:j2,i1:i2), qs(j1:j2,i1:i2)
+    integer :: k, i, j, ii, jj, idir, n, ic, jc
+    integer :: done(nres)
+    real :: buf(2,nres)
+    logical :: found
+    removed = 0.0d0
+    done = 0
+    buf = 0.0
+    if ( myid == 0 ) then
+      do k = 1, nres
+        if ( res(k)%ic < 0 .or. res(k)%lake .or. res(k)%active ) cycle
+        if ( rst_year < res(k)%year0 ) cycle
+        i = res(k)%ic
+        j = res(k)%jc
+        found = .false.
+        do n = 1, nlc*nbc
+          idir = fmap(i,j)
+          if ( idir < 1 .or. idir > 8 ) exit
+          ii = i + ir(idir)
+          jj = j + jr(idir)
+          if ( ii < 1 .or. ii > nlc .or. jj < 1 .or. jj > nbc ) exit
+          if ( luse(ii,jj) == ocean ) exit
+          i = ii
+          j = jj
+          if ( resid(i,j) == 0 ) then
+            found = .true.
+            exit
+          end if
+        end do
+        if ( .not. found ) then
+          write(6,'(1x,a,a,a)') 'CHYM - Reservoir ', trim(res(k)%name), &
+            ': not yet built, no plain river cell downstream: '// &
+            'storage of the restart kept'
+          cycle
+        end if
+        ic = res(k)%ic
+        jc = res(k)%jc
+        if ( hg(ic,jc) > hg(i,j) ) then
+          removed = removed + hg(ic,jc) - hg(i,j)
+          write(6,'(1x,a,a,a,i5,a,f8.3,a,f8.3,a)') 'CHYM - Reservoir ', &
+            trim(res(k)%name), ' not built before ', res(k)%year0, &
+            ': storage of the restart ', hg(ic,jc)*1.0e-9, &
+            ' km3 set to the river value ', hg(i,j)*1.0e-9, ' km3'
+          hg(ic,jc) = hg(i,j)
+          qg(ic,jc) = qg(i,j)
+          done(k) = 1
+          buf(:,k) = [ hg(ic,jc), qg(ic,jc) ]
+        end if
+      end do
+    end if
+    call mpi_bcast(done, nres, MPI_INTEGER, 0, mycomm, mpierr)
+    call mpi_bcast(buf, 2*nres, MPI_REAL, 0, mycomm, mpierr)
+    do k = 1, nres
+      if ( done(k) == 0 ) cycle
+      ic = res(k)%ic
+      jc = res(k)%jc
+      if ( ic >= j1 .and. ic <= j2 .and. jc >= i1 .and. jc <= i2 ) then
+        hs(ic,jc) = buf(1,k)
+        qs(ic,jc) = buf(2,k)
+      end if
+    end do
+  end function res_unbuilt
 
   subroutine rck(status)
     use netcdf
